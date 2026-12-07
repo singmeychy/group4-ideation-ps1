@@ -8,6 +8,13 @@ export interface Scores {
   longTerm: number;
 }
 
+export interface Promo {
+  code: string;
+  discount: string;
+  quantity: number;
+  redeemed: number;
+}
+
 export interface Proposal {
   id: string;
   eventName: string;
@@ -22,5 +29,6 @@ export interface Proposal {
   attachmentName?: string;
   status: ProposalStatus;
   isMine?: boolean;       // true = submitted by the organizer in this demo
+  promo?: Promo;          // set when the organizer claims codes
   scores?: Scores;
 }

@@ -8,7 +8,7 @@ interface Props {
 }
 
 export default function OrganizerProposal({ proposalId, onBack }: Props) {
-  const { proposals } = useProposals();
+  const { proposals, dispatch } = useProposals();
   const p = proposals.find((x) => x.id === proposalId);
   if (!p) return null;
 
@@ -32,10 +32,26 @@ export default function OrganizerProposal({ proposalId, onBack }: Props) {
           <p>🤝 Offer: {p.inReturn}</p>
         </div>
 
-        {p.status === "approved" && (
-          <button className="w-full py-3 rounded-xl bg-[#00B14F] text-white font-semibold">
+        {p.status === "approved" && !p.promo && (
+          <button
+            onClick={() => dispatch({ type: "claimPromo", id: p.id })}
+            className="w-full py-3 rounded-xl bg-[#00B14F] text-white font-semibold"
+          >
             Claim promo codes
           </button>
+        )}
+
+        {p.promo && (
+          <div className="rounded-xl border-2 border-dashed border-[#00B14F] bg-green-50 p-4 text-center">
+            <p className="text-xs text-gray-500">Your promo code</p>
+            <p className="text-2xl font-extrabold tracking-widest text-[#00B14F]">
+              {p.promo.code}
+            </p>
+            <p className="text-sm text-gray-700 mt-1">{p.promo.discount}</p>
+            <p className="text-xs text-gray-500 mt-2">
+              {p.promo.redeemed} / {p.promo.quantity} used · Share this code with your guests
+            </p>
+          </div>
         )}
 
         <ChatThread proposalId={p.id} as="organizer" />

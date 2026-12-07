@@ -14,6 +14,7 @@ export const mockProposals: Proposal[] = [
     visibility: ["booth", "logo", "banner"],
     attachmentName: "proposal.pdf",
     status: "new",
+    isMine: true,
     scores: {
       audienceFit: 90,
       ridePotential: 85,

@@ -140,6 +140,27 @@ export default function ProposalDetail({ proposal }: { proposal: Proposal }) {
         </div>
       )}
 
+     {/* Promo performance */}
+      {proposal.promo && (
+        <div className="bg-white rounded-xl border p-4">
+          <p className="font-semibold text-gray-800 mb-2">Promo performance</p>
+          <div className="flex items-baseline gap-2">
+            <p className="text-2xl font-bold text-[#00B14F]">{proposal.promo.redeemed}</p>
+            <p className="text-sm text-gray-500">
+              of {proposal.promo.quantity} codes redeemed · code {proposal.promo.code}
+            </p>
+          </div>
+          <div className="h-2 bg-gray-100 rounded-full mt-2">
+            <div
+              className="h-2 bg-[#00B14F] rounded-full"
+              style={{
+                width: `${(proposal.promo.redeemed / proposal.promo.quantity) * 100}%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Actions */}
       <div className="flex gap-3">
         <button

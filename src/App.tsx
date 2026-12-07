@@ -9,22 +9,24 @@ import StaffPage from "./pages/StaffPage";
 export default function App() {
   const [role, setRole] = useState<Role>("organizer");
 
-  return (
+    return (
     <ProposalProvider>
-      <div className="min-h-screen bg-gray-100">
+      <div className="h-dvh flex flex-col bg-gray-100">
         <RoleSwitcher role={role} onChange={setRole} />
 
-        {role === "organizer" && (
-          <PhoneFrame>
-            <OrganizerPage />
-          </PhoneFrame>
-        )}
-        {role === "attendee" && (
-          <PhoneFrame>
-            <AttendeePage />
-          </PhoneFrame>
-        )}
-        {role === "staff" && <StaffPage />}
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          {role === "organizer" && (
+            <PhoneFrame>
+              <OrganizerPage />
+            </PhoneFrame>
+          )}
+          {role === "attendee" && (
+            <PhoneFrame>
+              <AttendeePage />
+            </PhoneFrame>
+          )}
+          {role === "staff" && <StaffPage />}
+        </div>
       </div>
     </ProposalProvider>
   );

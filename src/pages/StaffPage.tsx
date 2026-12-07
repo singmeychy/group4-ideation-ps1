@@ -22,9 +22,9 @@ export default function StaffPage() {
   const lastGeneral = generalThread[generalThread.length - 1];
 
   return (
-    <div className="p-6 max-w-6xl mx-auto grid grid-cols-[380px_1fr] gap-6">
-      {/* Queue */}
-      <div>
+    <div className="p-4 sm:p-6 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-6">
+      {/* Queue (hidden on small screens once something is selected) */}
+      <div className={selectedId ? "hidden lg:block" : ""}>
         {/* General inquiries */}
         <button
           onClick={() => setSelectedId("general")}
@@ -87,8 +87,15 @@ export default function StaffPage() {
         </div>
       </div>
 
-      {/* Detail */}
-      <div>
+      {/* Detail (hidden on small screens until something is selected) */}
+      <div className={selectedId ? "" : "hidden lg:block"}>
+        <button
+          onClick={() => setSelectedId(null)}
+          className="lg:hidden mb-3 text-sm text-[#00B14F]"
+        >
+          ‹ Back to queue
+        </button>
+
         {selectedId === "general" ? (
           <div className="space-y-3">
             <h3 className="text-xl font-bold text-gray-900">General inquiries</h3>

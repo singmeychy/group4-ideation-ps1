@@ -2,7 +2,12 @@ import { useState } from "react";
 import { useProposals } from "../context/proposalStore";
 import { totalScore } from "../lib/score";
 import { staffStatus } from "../lib/status";
-import { TRACKS, daysWaiting, reviewTrack } from "../lib/partner";
+import {
+  TRACKS,
+  daysWaiting,
+  proposalRef,
+  reviewTrack,
+} from "../lib/partner";
 import type { Proposal } from "../types/proposal";
 import ProposalDetail from "../components/ProposalDetail";
 import StaffNav, { type StaffSection } from "../components/StaffNav";
@@ -99,6 +104,7 @@ function ProposalsSection({
 }) {
   const { proposals } = useProposals();
   const [filter, setFilter] = useState<Filter>("pending");
+  const [query, setQuery] = useState("");
   const [done, setDone] = useState<{ name: string; approved: boolean } | null>(null);
 
   // Unscored proposals (just submitted) float to the top, then highest fit.
@@ -108,7 +114,17 @@ function ProposalsSection({
     return sb - sa;
   });
 
-  const list = sorted.filter((p) => matches(p, filter));
+  const q = query.trim().toLowerCase();
+  const list = sorted
+    .filter((p) => matches(p, filter))
+    .filter(
+      (p) =>
+        q === "" ||
+        [p.eventName, p.contactEmail, p.location, proposalRef(p.id)]
+          .join(" ")
+          .toLowerCase()
+          .includes(q)
+    );
   const selected = proposals.find((p) => p.id === selectedId) ?? null;
 
   /**
@@ -129,6 +145,25 @@ function ProposalsSection({
           {proposals.length} submitted · highest fit first
         </p>
       </div>
+
+      {/* Same-name events are common, so search covers organizer, venue
+          and the reference code as well as the title. */}
+      <label className="relative block">
+        <Icon
+          name="search"
+          size={15}
+          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-4"
+        />
+        <input
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            onSelect(null);
+          }}
+          placeholder="Search name, organizer, venue or GP-code"
+          className="w-full rounded-xl border border-line bg-surface py-2.5 pl-9 pr-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-brand"
+        />
+      </label>
 
       {/* Filters stay visible on the detail view too, so switching slice is
           one tap from anywhere. */}
@@ -277,16 +312,41 @@ function QueueCard({
           {score ?? "—"}
         </p>
       </div>
+
+      {/* Two events can share a name; they cannot share all of these. */}
+      <p className="mt-1 truncate text-[11.5px] text-ink-3">
+        {proposal.contactEmail}
+      </p>
+      <p className="mt-0.5 flex items-center gap-1 truncate text-[11.5px] text-ink-4">
+        <Icon name="location" size={11} className="shrink-0" />
+        <span className="truncate">{proposal.location}</span>
+        <span>·</span>
+        <span className="tnum shrink-0">{proposal.date}</span>
+      </p>
+
       <Meter className="mt-2.5" value={score ?? 0} />
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
         <Badge tone={track.tone}>{track.label}</Badge>
         <Badge tone={status.tone}>{status.label}</Badge>
+      </div>
+
+      {/* Reference, deck state and age — one quiet line, never wrapping. */}
+      <div className="mt-2 flex items-center gap-2 text-[10.5px] font-medium">
+        <span className="tnum text-ink-4">{proposalRef(proposal.id)}</span>
+        <span className="text-line">|</span>
         <span
           className={cn(
-            "ml-auto text-[11.5px]",
-            waiting >= 7 && proposal.status === "new"
-              ? "font-semibold text-warn"
-              : "text-ink-4"
+            "flex items-center gap-1",
+            proposal.deckReadAt ? "text-ink-4" : "text-warn"
+          )}
+        >
+          <Icon name="paperclip" size={11} />
+          {proposal.deckReadAt ? "deck read" : "deck unread"}
+        </span>
+        <span
+          className={cn(
+            "ml-auto",
+            waiting >= 7 && proposal.status === "new" ? "text-warn" : "text-ink-4"
           )}
         >
           {waiting}d

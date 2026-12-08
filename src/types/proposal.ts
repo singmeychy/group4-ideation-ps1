@@ -30,6 +30,18 @@ export interface Scores {
   longTerm: number;
 }
 
+/** The deck the organizer attached. Submitting without one is not allowed. */
+export interface Attachment {
+  name: string;
+  /** Bytes — shown as "2.4 MB" so a reviewer knows what they are opening. */
+  size: number;
+  /**
+   * Object URL for the file the organizer picked, so the team can open the
+   * real document. Seeded demo proposals have no file behind them.
+   */
+  url?: string;
+}
+
 export interface Promo {
   code: string;
   discount: string;
@@ -54,7 +66,9 @@ export interface Proposal {
   /** Where the Grab booth stands, when one is offered. */
   boothSpot?: string;
   cadence: Cadence;
-  attachmentName?: string;
+  attachment: Attachment;
+  /** When someone on the team opened the deck — blank means nobody has. */
+  deckReadAt?: number;
   status: ProposalStatus;
   /** Milliseconds since epoch — drives "waiting N days" in the queue. */
   submittedAt: number;

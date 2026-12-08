@@ -18,6 +18,7 @@ import {
   codeValue,
   counterAsks,
   daysWaiting,
+  proposalRef,
   reviewTrack,
 } from "../lib/partner";
 import Icon from "./Icon";
@@ -98,6 +99,16 @@ export default function ProposalDetail({
             <p className="mt-0.5 text-[12.5px] text-ink-3">
               {PARTNER_KINDS[proposal.partnerKind].label} · {proposal.contactEmail}
             </p>
+            {/* Who, where and when — what tells two same-named events apart. */}
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-ink-4">
+              <span className="tnum font-semibold text-ink-3">
+                {proposalRef(proposal.id)}
+              </span>
+              <span>·</span>
+              <span>{proposal.location}</span>
+              <span>·</span>
+              <span className="tnum">{proposal.date}</span>
+            </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Badge tone={track.tone} icon="clock">
@@ -139,6 +150,69 @@ export default function ProposalDetail({
           </Button>
         </div>
       </Card>
+
+      {/* The document itself. The form answers are a summary; the team is
+          expected to open this before deciding. */}
+      <section>
+        <SectionTitle hint={proposal.deckReadAt ? "Opened" : "Not opened yet"}>
+          Proposal document
+        </SectionTitle>
+        <Card
+          className={cn(
+            "flex flex-wrap items-center gap-3 p-3.5",
+            !proposal.deckReadAt && "border-warn/40 bg-warn-soft/40"
+          )}
+        >
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-muted-soft text-ink-3">
+            <Icon name="clipboard" size={20} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[13px] font-semibold text-ink">
+              {proposal.attachment.name}
+            </p>
+            <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-ink-4">
+              {fileSize(proposal.attachment.size)}
+              <span>·</span>
+              {proposal.deckReadAt ? (
+                <span className="flex items-center gap-1 text-brand-dark">
+                  <Icon name="check" size={11} />
+                  Opened {readWhen(proposal.deckReadAt)}
+                </span>
+              ) : (
+                <span className="font-semibold text-warn">Nobody has opened it</span>
+              )}
+            </p>
+          </div>
+          {proposal.attachment.url ? (
+            <a
+              href={proposal.attachment.url}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => dispatch({ type: "markDeckRead", id: proposal.id })}
+              className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-semibold text-white transition-colors hover:bg-brand-dark"
+            >
+              <Icon name="arrow-right" size={15} />
+              Open deck
+            </a>
+          ) : (
+            <Button
+              size="sm"
+              variant="secondary"
+              icon="check"
+              disabled={!!proposal.deckReadAt}
+              onClick={() => dispatch({ type: "markDeckRead", id: proposal.id })}
+            >
+              {proposal.deckReadAt ? "Marked read" : "Mark as read"}
+            </Button>
+          )}
+        </Card>
+        {!proposal.attachment.url && (
+          <p className="mt-1.5 text-[11px] text-ink-4">
+            Seeded demo proposal — no file behind it. Submit one from the
+            organizer app to open a real PDF here.
+          </p>
+        )}
+      </section>
 
       {/* The trade, stated plainly: if Grab puts this in, this is what
           comes back. It is the question the team asks first. */}
@@ -258,7 +332,7 @@ export default function ProposalDetail({
       {/* Extracted fields */}
       <section>
         <SectionTitle
-          hint={`${proposal.attachmentName ?? "form only"} · AI extraction`}
+          hint="Read from the form and the deck"
         >
           {extracting ? "Reading the proposal…" : "Proposal details"}
         </SectionTitle>
@@ -409,4 +483,17 @@ export default function ProposalDetail({
       </div>
     </div>
   );
+}
+/** "2.4 MB" — enough for a reviewer to know what they are about to open. */
+function fileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function readWhen(time: number): string {
+  const mins = Math.round((Date.now() - time) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  return `${Math.round(mins / 60)}h ago`;
 }

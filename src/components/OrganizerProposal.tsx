@@ -13,18 +13,10 @@ interface Props {
   unread: boolean;
 }
 
-export default function OrganizerProposal({
-  proposalId,
-  onBack,
-  onOpenChat,
-  unread,
-}: Props) {
-  const { proposals, messages, dispatch } = useProposals();
+export default function OrganizerProposal({ proposalId, onBack }: Props) {
+  const { proposals, dispatch } = useProposals();
   const p = proposals.find((x) => x.id === proposalId);
   if (!p) return null;
-
-  const thread = messages.filter((m) => m.proposalId === p.id);
-  const last = thread[thread.length - 1];
 
   const s = organizerStatus[p.status];
   const nextStep = {
@@ -136,36 +128,7 @@ export default function OrganizerProposal({
         </section>
 
         {/* The conversation lives in the Chat tab — this is the way in */}
-        <section>
-          <SectionTitle>Chat with Grab</SectionTitle>
-          <button
-            onClick={onOpenChat}
-            className="flex w-full items-center gap-3 rounded-card border border-line bg-surface p-3.5 text-left shadow-soft transition-colors hover:border-brand-line hover:bg-brand-soft/30"
-          >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-dark">
-              <Icon name="chat" size={17} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5">
-                <span className="text-[13px] font-semibold text-ink">
-                  Grab Partnership Team
-                </span>
-                {unread && (
-                  <span
-                    className="h-1.5 w-1.5 rounded-full bg-brand"
-                    aria-label="New reply"
-                  />
-                )}
-              </span>
-              <span className="mt-0.5 block truncate text-[12px] text-ink-3">
-                {last
-                  ? `${last.from === "organizer" ? "You: " : ""}${last.text}`
-                  : "No messages yet — say hello."}
-              </span>
-            </span>
-            <Icon name="arrow-right" size={15} className="shrink-0 text-ink-4" />
-          </button>
-        </section>
+      
       </div>
     </div>
   );

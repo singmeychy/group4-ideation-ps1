@@ -45,6 +45,7 @@ type Action =
   | { type: "setStatus"; id: string; status: ProposalStatus }
   | { type: "setScores"; id: string; scores: Scores }
   | { type: "sendMessage"; proposalId: string; from: Sender; text: string }
+  | { type: "markDeckRead"; id: string }
   | { type: "claimPromo"; id: string }
   | { type: "redeemPromo"; id: string };
 
@@ -66,7 +67,14 @@ export function reducer(state: State, action: Action): State {
           p.id === action.id ? { ...p, scores: action.scores } : p
         ),
       };
-        case "claimPromo":
+    case "markDeckRead":
+      return {
+        ...state,
+        proposals: state.proposals.map((p) =>
+          p.id === action.id && !p.deckReadAt ? { ...p, deckReadAt: Date.now() } : p
+        ),
+      };
+    case "claimPromo":
       return {
         ...state,
         proposals: state.proposals.map((p) => {

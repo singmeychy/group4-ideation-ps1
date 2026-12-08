@@ -1,1 +1,133 @@
 @import "tailwindcss";
+
+/* ---------------------------------------------------------------
+   Design tokens — one source of truth for the whole prototype.
+   --------------------------------------------------------------- */
+@theme {
+  --color-brand: #00b14f;
+  --color-brand-dark: #00803a;
+  --color-brand-deep: #00552a;
+  --color-brand-soft: #e8f8ee;
+  --color-brand-line: #b8e8cb;
+
+  --color-ink: #0d1b14;
+  --color-ink-2: #3f4c45;
+  --color-ink-3: #6b7a72;
+  --color-ink-4: #9aa6a0;
+
+  --color-surface: #ffffff;
+  --color-canvas: #f4f6f5;
+  --color-line: #e4e8e6;
+
+  --color-warn: #b7791f;
+  --color-warn-soft: #fdf4e3;
+  --color-info: #1d6fd1;
+  --color-info-soft: #eaf2fd;
+  --color-muted-soft: #eef1f0;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, sans-serif;
+
+  --radius-card: 16px;
+
+  --shadow-soft: 0 1px 2px rgb(13 27 20 / 0.04),
+    0 8px 24px -12px rgb(13 27 20 / 0.12);
+  --shadow-float: 0 2px 4px rgb(13 27 20 / 0.06),
+    0 24px 48px -20px rgb(13 27 20 / 0.22);
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background: var(--color-canvas);
+  }
+
+  /* Numbers stay aligned in scores, counters and prices. */
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+/* Thin, unobtrusive scrollbars so the phone mockups look like devices. */
+@layer utilities {
+  .scroll-quiet {
+    scrollbar-width: thin;
+    scrollbar-color: #d4dad7 transparent;
+  }
+  .scroll-quiet::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scroll-quiet::-webkit-scrollbar-thumb {
+    background: #d4dad7;
+    border-radius: 999px;
+  }
+  .scroll-quiet::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  /* Scrollable row with no visible track, e.g. filter chips. */
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .animate-rise {
+    animation: rise 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .animate-fade {
+    animation: fade 0.2s ease-out both;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  .animate-fade {
+    animation: none;
+  }
+}

@@ -1,68 +1,86 @@
+import Icon, { type IconName } from "./Icon";
+import { cn } from "../lib/cn";
+
 interface Props {
   onOpenEvents: () => void;
 }
 
-const apps = [
-  { id: "transport", icon: "🛺", label: "Transport" },
-  { id: "express", icon: "📦", label: "Express" },
-  { id: "mart", icon: "🛒", label: "Mart" },
-  { id: "nham24", icon: "🛵", label: "Nham24" },
-  { id: "car", icon: "🚗", label: "Car" },
-  { id: "food", icon: "🍳", label: "Food" },
-  { id: "gonow", icon: "📍", label: "GoNow" },
-  { id: "mall", icon: "🛍️", label: "Mall" },
-  { id: "ridelater", icon: "📅", label: "Ride later" },
-  { id: "events", icon: "🎪", label: "Partnership" }, // our mini app
+const apps: { id: string; icon: IconName; label: string }[] = [
+  { id: "transport", icon: "car", label: "Transport" },
+  { id: "express", icon: "send", label: "Express" },
+  { id: "mart", icon: "store", label: "Mart" },
+  { id: "food", icon: "bowl", label: "Food" },
+  { id: "wallet", icon: "wallet", label: "Payment" },
+  { id: "gonow", icon: "location", label: "GoNow" },
+  { id: "mall", icon: "tag", label: "Mall" },
+  { id: "ridelater", icon: "calendar", label: "Ride later" },
+  { id: "more", icon: "grid", label: "More" },
+  { id: "events", icon: "handshake", label: "Partnership" },
 ];
 
-const navItems = [
-  { icon: "🏠", label: "Home", active: true },
-  { icon: "🧭", label: "Moments" },
-  { icon: "👛", label: "Payment" },
-  { icon: "🕘", label: "Activity" },
-  { icon: "💬", label: "Messages" },
+const navItems: { icon: IconName; label: string; active?: boolean }[] = [
+  { icon: "home", label: "Home", active: true },
+  { icon: "location", label: "Moments" },
+  { icon: "wallet", label: "Payment" },
+  { icon: "clock", label: "Activity" },
+  { icon: "chat", label: "Messages" },
 ];
 
+/**
+ * The familiar Grab super-app home. Its only job in the demo is to show
+ * that the partnership flow lives inside an app organizers already have.
+ */
 export default function GrabHome({ onOpenEvents }: Props) {
   return (
-    <div className="min-h-full bg-white flex flex-col">
-      {/* Header */}
-      <div className="bg-gradient-to-b from-[#00623a] to-[#00814a] px-4 pt-3 pb-4 flex items-center gap-2">
-        <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center text-white">
-          ⛶
-        </div>
-        <div className="flex-1 bg-white rounded-full px-4 py-2 text-sm text-gray-400">
-          🔍 Search places
-        </div>
-        <div className="w-9 h-9 rounded-full bg-yellow-400 flex items-center justify-center font-bold text-white">
-          G
-        </div>
-        <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center">
-          👤
+    <div className="flex min-h-full flex-col bg-surface">
+      <div className="bg-gradient-to-b from-brand-deep to-brand-dark px-4 pb-5 pt-4">
+        <div className="flex items-center gap-2">
+          <div className="flex flex-1 items-center gap-2 rounded-full bg-surface px-3.5 py-2.5 text-[13px] text-ink-4">
+            <Icon name="search" size={16} />
+            Search places
+          </div>
+          <div className="grid h-9 w-9 place-items-center rounded-full bg-white/15 text-white">
+            <Icon name="bell" size={18} />
+          </div>
+          <div className="grid h-9 w-9 place-items-center rounded-full bg-white/15 text-white">
+            <Icon name="users" size={18} />
+          </div>
         </div>
       </div>
 
-      {/* Body */}
-      <div className="flex-1 px-4 pt-4 pb-4">
-        {/* Mini app grid */}
-        <div className="grid grid-cols-5 gap-y-4 text-center">
+      <div className="flex-1 px-4 pb-6">
+        {/* Service grid — Partnership is the one live tile */}
+        <div className="-mt-3 grid grid-cols-5 gap-y-4 rounded-card border border-line bg-surface px-3 py-4 shadow-soft">
           {apps.map((app) => {
-            const isEvents = app.id === "events";
+            const live = app.id === "events";
             return (
               <button
                 key={app.id}
-                onClick={isEvents ? onOpenEvents : undefined}
-                className="flex flex-col items-center gap-1"
+                onClick={live ? onOpenEvents : undefined}
+                disabled={!live}
+                className="flex flex-col items-center gap-1.5 disabled:cursor-default"
               >
-                <div className="relative w-11 h-11 rounded-xl bg-green-50 flex items-center justify-center text-2xl">
-                  {app.icon}
-                  {isEvents && (
-                    <span className="absolute -top-1 -right-2 bg-red-500 text-white text-[9px] font-bold px-1 rounded-full">
+                <span
+                  className={cn(
+                    "relative grid h-11 w-11 place-items-center rounded-xl transition-transform",
+                    live
+                      ? "bg-brand text-white shadow-soft hover:scale-105"
+                      : "bg-canvas text-ink-4"
+                  )}
+                >
+                  <Icon name={app.icon} size={20} />
+                  {live && (
+                    <span className="absolute -right-2 -top-1.5 rounded-full bg-[#e03131] px-1.5 py-px text-[8px] font-bold tracking-wide text-white">
                       NEW
                     </span>
                   )}
-                </div>
-                <span className="text-[11px] text-gray-700 leading-tight">
+                </span>
+                <span
+                  className={cn(
+                    "text-[10.5px] leading-tight",
+                    live ? "font-semibold text-ink" : "text-ink-3"
+                  )}
+                >
                   {app.label}
                 </span>
               </button>
@@ -70,40 +88,46 @@ export default function GrabHome({ onOpenEvents }: Props) {
           })}
         </div>
 
-        <div className="flex justify-center gap-1 mt-3">
-          <span className="w-5 h-1 rounded-full bg-gray-800" />
-          <span className="w-1 h-1 rounded-full bg-gray-300" />
-        </div>
+        {/* Pointer so a judge knows exactly where to click */}
+        <button
+          onClick={onOpenEvents}
+          className="mt-4 flex w-full items-center gap-3 rounded-card border border-brand-line bg-brand-soft p-3.5 text-left"
+        >
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand text-white">
+            <Icon name="handshake" size={20} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-ink">
+              Start here: Partnership
+            </span>
+            <span className="block text-[11.5px] leading-snug text-ink-2">
+              Running an event? Partner with Grab for guest promo codes.
+            </span>
+          </span>
+          <Icon name="arrow-right" size={18} className="shrink-0 text-brand-dark" />
+        </button>
 
-        {/* Pay card */}
-        <div className="mt-4 border rounded-2xl px-4 py-3 w-1/2">
-          <p className="text-xs text-gray-500">View</p>
-          <p className="font-bold text-gray-800">ABA PAY</p>
-        </div>
-
-        {/* Order Now banner */}
-        <h2 className="mt-5 font-bold text-lg text-gray-900">Order Now</h2>
-        <div className="mt-2 rounded-2xl bg-gradient-to-r from-[#006b3c] to-[#00a35a] text-white p-4 h-36 flex flex-col justify-center">
-          <p className="text-sm">Up to</p>
-          <p className="text-4xl font-extrabold text-yellow-300">50% OFF</p>
-          <p className="text-xs opacity-90">on selected menu</p>
+        <div className="mt-5 overflow-hidden rounded-card bg-gradient-to-r from-brand-dark to-brand p-4 text-white">
+          <p className="text-[11px] uppercase tracking-wide opacity-80">Order now</p>
+          <p className="mt-1 text-3xl font-extrabold leading-none">50% OFF</p>
+          <p className="mt-1 text-[11.5px] opacity-85">on selected menu</p>
         </div>
       </div>
 
-      {/* Bottom nav */}
-      <div className="sticky bottom-0 bg-white border-t flex justify-around py-2">
+      <nav className="sticky bottom-0 flex justify-around border-t border-line bg-surface/95 py-2 backdrop-blur">
         {navItems.map((n) => (
           <div
             key={n.label}
-            className={`flex flex-col items-center text-[10px] ${
-              n.active ? "text-[#00B14F] font-semibold" : "text-gray-500"
-            }`}
+            className={cn(
+              "flex w-14 flex-col items-center gap-0.5 text-[10px]",
+              n.active ? "font-semibold text-brand" : "text-ink-4"
+            )}
           >
-            <span className="text-lg">{n.icon}</span>
+            <Icon name={n.icon} size={19} />
             {n.label}
           </div>
         ))}
-      </div>
+      </nav>
     </div>
   );
 }

@@ -1,20 +1,133 @@
+import { useOrganizerThreads, GENERAL_THREAD } from "../lib/threads";
+import type { Thread } from "../lib/threads";
 import ChatThread from "./ChatThread";
+import Icon from "./Icon";
+import { ScreenHeader } from "./ui";
+import { cn } from "../lib/cn";
 
-export default function OrganizerChat({ onBack }: { onBack: () => void }) {
-  return (
-    <div className="min-h-full flex flex-col bg-gray-50">
-      <div className="px-4 pt-2 pb-3 bg-white border-b flex items-center gap-2">
-        <button onClick={onBack} className="text-[#00B14F] text-xl">
-          ‹
-        </button>
-        <div>
-          <h2 className="font-bold text-gray-900 leading-tight">Grab Partnership Team</h2>
-          <p className="text-[10px] text-gray-500">Ask anything about event partnerships</p>
+interface Props {
+  /** The thread currently open, or null to show the inbox. */
+  openId: string | null;
+  onOpen: (id: string) => void;
+  onBack: () => void;
+  /** Threads the organizer has already read, so replies stop looking new. */
+  isUnread: (thread: Thread) => boolean;
+}
+
+const when = (t: number) => {
+  const d = new Date(t);
+  const sameDay = new Date().toDateString() === d.toDateString();
+  return sameDay
+    ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleDateString([], { day: "numeric", month: "short" });
+};
+
+/** The Chat tab: an inbox of conversations, then one open thread. */
+export default function OrganizerChat({ openId, onOpen, onBack, isUnread }: Props) {
+  const threads = useOrganizerThreads();
+  // With no proposals yet there is only one conversation — skip the list.
+  const open = threads.find((t) => t.id === openId) ?? (threads.length === 1 ? threads[0] : undefined);
+
+  if (open) {
+    return (
+      <div className="flex h-full flex-col bg-canvas">
+        <ScreenHeader
+          title={open.id === GENERAL_THREAD ? "Grab Partnership Team" : open.title}
+          subtitle={
+            open.id === GENERAL_THREAD
+              ? "Usually replies within a day"
+              : "Grab Partnership Team · Usually replies within a day"
+          }
+          onBack={threads.length > 1 ? onBack : undefined}
+        />
+        <div className="min-h-0 flex-1">
+          <ChatThread proposalId={open.id} as="organizer" fill />
         </div>
       </div>
-      <div className="px-4 py-4">
-        <ChatThread proposalId="general" as="organizer" tall />
+    );
+  }
+
+  return (
+    <div className="flex min-h-full flex-col bg-canvas">
+      <ScreenHeader
+        title="Chat"
+        subtitle="Your conversations with the Grab partnership team"
+      />
+      <div className="flex-1 divide-y divide-line">
+        {threads.map((t) => (
+          <ThreadRow
+            key={t.id}
+            thread={t}
+            unread={isUnread(t)}
+            onOpen={() => onOpen(t.id)}
+          />
+        ))}
       </div>
     </div>
+  );
+}
+
+function ThreadRow({
+  thread: t,
+  unread,
+  onOpen,
+}: {
+  thread: Thread;
+  unread: boolean;
+  onOpen: () => void;
+}) {
+  const general = t.id === GENERAL_THREAD;
+  return (
+    <button
+      onClick={onOpen}
+      className="flex w-full items-start gap-3 bg-surface px-4 py-3.5 text-left transition-colors hover:bg-brand-soft/40"
+    >
+      <span
+        className={cn(
+          "grid h-10 w-10 shrink-0 place-items-center rounded-full",
+          general ? "bg-muted-soft text-ink-3" : "bg-brand-soft text-brand-dark"
+        )}
+      >
+        <Icon name={general ? "chat" : "calendar"} size={17} />
+      </span>
+
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-2">
+          <span
+            className={cn(
+              "truncate text-[13.5px] text-ink",
+              unread ? "font-bold" : "font-semibold"
+            )}
+          >
+            {t.title}
+          </span>
+          {t.last && (
+            <span className="tnum shrink-0 text-[10.5px] text-ink-4">
+              {when(t.last.time)}
+            </span>
+          )}
+        </span>
+
+        <span className="mt-0.5 block truncate text-[11px] text-ink-4">
+          {t.subtitle}
+        </span>
+
+        <span className="mt-1 flex items-center gap-2">
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate text-[12px]",
+              unread ? "font-medium text-ink-2" : "text-ink-3"
+            )}
+          >
+            {t.last
+              ? `${t.last.from === "organizer" ? "You: " : ""}${t.last.text}`
+              : "No messages yet — say hello."}
+          </span>
+          {unread && (
+            <span className="h-2 w-2 shrink-0 rounded-full bg-brand" aria-label="New reply" />
+          )}
+        </span>
+      </span>
+    </button>
   );
 }

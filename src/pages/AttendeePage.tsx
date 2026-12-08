@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { useProposals } from "../context/ProposalContext";
+import { useProposals } from "../context/proposalStore";
+import Icon from "../components/Icon";
+import { Badge, Button, Card, EmptyState, ScreenHeader } from "../components/ui";
 
 export default function AttendeePage() {
   const { proposals, dispatch } = useProposals();
@@ -7,56 +9,82 @@ export default function AttendeePage() {
 
   const withPromo = proposals.filter((p) => p.promo);
 
-  function usePromo(id: string) {
+  function applyPromo(id: string) {
     dispatch({ type: "redeemPromo", id });
     setUsedIds((prev) => [...prev, id]);
   }
 
   return (
-    <div className="min-h-full flex flex-col bg-gray-50">
-      <div className="px-4 pt-2 pb-3 bg-white border-b">
-        <h2 className="font-bold text-gray-900">Notifications</h2>
-      </div>
+    <div className="flex min-h-full flex-col bg-canvas">
+      <ScreenHeader
+        title="Notifications"
+        subtitle={
+          withPromo.length
+            ? `${withPromo.length} event offer${withPromo.length === 1 ? "" : "s"}`
+            : "Grab app"
+        }
+      />
 
-      <div className="flex-1 px-4 py-4 space-y-3">
+      <div className="flex-1 space-y-3 px-4 py-4">
         {withPromo.length === 0 && (
-          <div className="text-center text-sm text-gray-500 mt-10">
-            <p className="text-3xl mb-2">🔔</p>
-            <p>No event promos yet.</p>
-            <p className="text-xs mt-1">
-              Approve a proposal as Grab Staff, then claim the codes as the Organizer.
-            </p>
-          </div>
+          <Card>
+            <EmptyState icon="bell" title="No event promos yet">
+              In the demo: approve a proposal as <b>Grab team</b>, then claim the codes as
+              the <b>Organizer</b>. The promo lands here.
+            </EmptyState>
+          </Card>
         )}
 
         {withPromo.map((p) => {
           const used = usedIds.includes(p.id);
           return (
-            <div key={p.id} className="bg-white rounded-2xl shadow-sm p-4">
-              <p className="text-[10px] text-gray-400">Grab · Event promo</p>
-              <p className="font-semibold text-gray-900 mt-1">
-                🎪 {p.eventName} is coming up!
-              </p>
-              <p className="text-xs text-gray-500 mt-1">
-                {p.date} · {p.location}
-              </p>
-
-              <div className="mt-3 rounded-xl border-2 border-dashed border-[#00B14F] bg-green-50 p-3 text-center">
-                <p className="text-xs text-gray-500">Ride there with Grab</p>
-                <p className="text-xl font-extrabold tracking-widest text-[#00B14F]">
-                  {p.promo!.code}
+            <Card key={p.id} className="animate-rise overflow-hidden">
+              <div className="flex items-center gap-2 border-b border-line px-3.5 py-2.5">
+                <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand text-white">
+                  <Icon name="handshake" size={14} />
+                </span>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+                  Grab · Event promo
                 </p>
-                <p className="text-xs text-gray-700">{p.promo!.discount}</p>
+                <span className="ml-auto">
+                  <Badge tone="brand">New</Badge>
+                </span>
               </div>
 
-              <button
-                onClick={() => usePromo(p.id)}
-                disabled={used}
-                className="mt-3 w-full py-2 rounded-xl bg-[#00B14F] text-white text-sm font-semibold disabled:bg-gray-300"
-              >
-                {used ? "Applied to your ride ✓" : "Book a ride with this promo"}
-              </button>
-            </div>
+              <div className="p-3.5">
+                <p className="text-sm font-bold leading-snug text-ink">
+                  {p.eventName} is coming up
+                </p>
+                <p className="mt-1.5 flex items-center gap-1.5 text-[11.5px] text-ink-3">
+                  <Icon name="calendar" size={12} />
+                  {p.date}
+                  <span className="text-ink-4">·</span>
+                  <Icon name="location" size={12} />
+                  <span className="truncate">{p.location}</span>
+                </p>
+
+                <div className="mt-3 rounded-xl border-2 border-dashed border-brand-line bg-brand-soft py-3.5 text-center">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-ink-3">
+                    Ride there with Grab
+                  </p>
+                  <p className="tnum mt-1 text-xl font-extrabold tracking-[0.15em] text-brand-dark">
+                    {p.promo!.code}
+                  </p>
+                  <p className="mt-0.5 text-[12.5px] text-ink-2">{p.promo!.discount}</p>
+                </div>
+
+                <Button
+                  block
+                  className="mt-3"
+                  onClick={() => applyPromo(p.id)}
+                  disabled={used}
+                  icon={used ? "check" : "car"}
+                  variant={used ? "secondary" : "primary"}
+                >
+                  {used ? "Applied to your ride" : "Book a ride with this promo"}
+                </Button>
+              </div>
+            </Card>
           );
         })}
       </div>

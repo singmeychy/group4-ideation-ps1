@@ -24,7 +24,7 @@ const lookFor = [
 ];
 
 /** Grab sponsors more than event companies, and people assume it doesn't. */
-const welcome = ["Career fairs", "Campus events", "Festivals", "KOL events", "Weddings", "Shop openings"];
+const welcome = ["Career fairs", "Large conferences", "Forum", "KOL events", "Weddings", "Festivals"];
 
 export default function PartnershipHome({ onExit, onSubmit, onTrack }: Props) {
   const { proposals } = useProposals();
@@ -33,7 +33,7 @@ export default function PartnershipHome({ onExit, onSubmit, onTrack }: Props) {
 
   return (
     <div className="flex min-h-full flex-col bg-canvas">
-      <ScreenHeader title="Partnership" subtitle="Grab for events" onBack={onExit} />
+      <ScreenHeader title="Partnership"  onBack={onExit} />
 
       <div className="flex-1 space-y-5 px-4 py-4">
         <div className="overflow-hidden rounded-card bg-gradient-to-br from-brand-deep via-brand-dark to-brand p-4 text-white">
@@ -41,19 +41,9 @@ export default function PartnershipHome({ onExit, onSubmit, onTrack }: Props) {
             Partner with Grab for your event
           </p>
           <p className="mt-1.5 text-[12.5px] leading-relaxed opacity-90">
-            Give your guests promo codes for the ride there, and put Grab in front of
-            your audience. You don't need to be an event company.
+          Looking for event support? Partner with Grab for exclusive ride promo codes for your guests and greater brand visibility for Grab.
           </p>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {["Promo codes", "Free to apply", "No minimum size"].map((chip) => (
-              <span
-                key={chip}
-                className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium"
-              >
-                {chip}
-              </span>
-            ))}
-          </div>
+         
           <Button
             block
             className="mt-3.5"
@@ -88,7 +78,7 @@ export default function PartnershipHome({ onExit, onSubmit, onTrack }: Props) {
         )}
 
         <section>
-          <SectionTitle hint="Any size">Who can apply</SectionTitle>
+          <SectionTitle >Who can apply</SectionTitle>
           <Card className="flex flex-wrap gap-1.5 p-3.5">
             {welcome.map((item) => (
               <span

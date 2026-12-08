@@ -84,6 +84,21 @@ export function reviewTrack(p: Proposal): ReviewTrack {
   return "standard";
 }
 
+/**
+ * A short, stable code for one proposal. Three "School Open Day" entries
+ * from three schools look alike in a list; this is what the team can say
+ * out loud and search for.
+ */
+export function proposalRef(id: string): string {
+  let hash = 0;
+  for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return `GP-${hash.toString(36).toUpperCase().slice(-4).padStart(4, "0")}`;
+}
+
+/** The organizer's domain — the quickest read on who actually sent it. */
+export const organizerName = (email: string) =>
+  email.split("@")[1]?.split(".")[0] ?? email;
+
 /** Roughly what the in-kind sponsorship costs Grab, for the exchange view. */
 export const codeValue = (codes: number) => codes * 2;
 

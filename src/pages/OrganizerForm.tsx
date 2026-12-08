@@ -97,7 +97,8 @@ export default function OrganizerForm({ onSubmitted }: Props) {
   const [boothSpot, setBoothSpot] = useState("");
   const [cadence, setCadence] = useState<Cadence | "">("");
   const [email, setEmail] = useState("");
-  const [fileName, setFileName] = useState("");
+  /** The real file, so the Grab team opens the document, not just its name. */
+  const [file, setFile] = useState<File | null>(null);
 
   const wantsBooth = visibility.includes("booth");
 
@@ -107,32 +108,16 @@ export default function OrganizerForm({ onSubmitted }: Props) {
     visibility.length > 0 &&
       cadence !== "" &&
       (!wantsBooth || boothSpot !== "") &&
-      fileName !== "" &&
+      file !== null &&
       /\S+@\S+\.\S+/.test(email),
   ];
 
   const isLast = step === STEPS.length - 1;
 
-  /** One tap to a realistic, complete proposal — for the demo walkthrough. */
-  function fillSample() {
-    setKind("career-fair");
-    setEventName("Tech Startup Summit");
-    setDate("2027-03-14");
-    setSizeId("l");
-    setLocation("Diamond Island Hall, Phnom Penh");
-    setAudienceIds(["students", "young"]);
-    setCodesId("c2");
-    setAskIds(["pickup"]);
-    setNote("");
-    setVisibility(["booth", "logo", "banner"]);
-    setBoothSpot("Entrance");
-    setCadence("yearly");
-    setEmail("team@summit.kh");
-    setFileName("summit-deck.pdf");
-    setStep(STEPS.length - 1);
-  }
-
   function handleSubmit() {
+    // Step 3 cannot be completed without a deck, so this never fires early.
+    if (!file) return;
+
     const codes = codeOptions.find((c) => c.id === codesId);
     const size = sizeOptions.find((s) => s.id === sizeId);
     const asks = [
@@ -155,7 +140,11 @@ export default function OrganizerForm({ onSubmitted }: Props) {
       visibility,
       boothSpot: wantsBooth ? boothSpot : undefined,
       cadence: (cadence || "first") as Cadence,
-      attachmentName: fileName || undefined,
+      attachment: {
+        name: file.name,
+        size: file.size,
+        url: URL.createObjectURL(file),
+      },
       status: "new",
       submittedAt: Date.now(),
       isMine: true,
@@ -167,13 +156,13 @@ export default function OrganizerForm({ onSubmitted }: Props) {
   return (
     <div className="flex min-h-full flex-col bg-canvas">
       <ScreenHeader
-        title="Partner with Grab"
-        subtitle={`Step ${step + 1} of ${STEPS.length} · ${STEPS[step]}`}
+        title={STEPS[step]}
+        subtitle="Partner with Grab"
         onBack={step > 0 ? () => setStep(step - 1) : undefined}
         right={
-          <Button size="sm" variant="ghost" icon="sparkle" onClick={fillSample}>
-            Sample
-          </Button>
+          <span className="tnum shrink-0 rounded-full bg-muted-soft px-2.5 py-1 text-[11.5px] font-semibold text-ink-3">
+            {step + 1} / {STEPS.length}
+          </span>
         }
       />
       <Meter
@@ -186,7 +175,7 @@ export default function OrganizerForm({ onSubmitted }: Props) {
           <StepCard
             icon="calendar"
             title="Tell us what you're running"
-            blurb="Any event works — a fair, a shop opening, even a wedding."
+            // blurb="Any event works — a fair, a shop opening, even a wedding."
           >
             <Select
               label="What kind of event?"
@@ -301,27 +290,27 @@ export default function OrganizerForm({ onSubmitted }: Props) {
               <label
                 className={cn(
                   "mt-1.5 flex cursor-pointer items-center gap-2.5 rounded-xl border border-dashed px-3 py-3 text-[12.5px] transition-colors",
-                  fileName
+                  file
                     ? "border-brand-line bg-brand-soft text-brand-dark"
                     : "border-line text-ink-3 hover:border-ink-4"
                 )}
               >
-                <Icon name={fileName ? "check-circle" : "paperclip"} size={16} />
+                <Icon name={file ? "check-circle" : "paperclip"} size={16} />
                 <span className="min-w-0 flex-1 truncate">
-                  {fileName || "Attach your proposal (PDF)"}
+                  {file ? file.name : "Attach your proposal (PDF)"}
                 </span>
                 <span className="shrink-0 text-[11.5px] font-semibold text-brand-dark">
-                  {fileName ? "Change" : "Browse"}
+                  {file ? "Change" : "Browse"}
                 </span>
                 <input
                   type="file"
                   accept=".pdf"
                   className="hidden"
-                  onChange={(e) => setFileName(e.target.files?.[0]?.name ?? "")}
+                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                 />
               </label>
               <span className="mt-1 block text-[11px] text-ink-4">
-                Grab reads it automatically — whatever you already have is fine.
+                The partnership team reads this alongside your answers.
               </span>
             </div>
           </StepCard>
@@ -356,9 +345,7 @@ export default function OrganizerForm({ onSubmitted }: Props) {
             </Button>
           )}
         </div>
-        <p className="text-center text-[11px] text-ink-4">
-          Free to apply · Small events usually hear back the same day
-        </p>
+        
       </div>
     </div>
   );
@@ -377,7 +364,8 @@ function StepCard({
 }: {
   icon: IconName;
   title: string;
-  blurb: string;
+  /** Optional one-liner under the title. */
+  blurb?: string;
   children: ReactNode;
 }) {
   return (
@@ -388,7 +376,9 @@ function StepCard({
         </div>
         <div className="min-w-0">
           <h3 className="text-[15px] font-bold leading-tight text-ink">{title}</h3>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-3">{blurb}</p>
+          {blurb && (
+            <p className="mt-0.5 text-[12px] leading-relaxed text-ink-3">{blurb}</p>
+          )}
         </div>
       </div>
       {children}

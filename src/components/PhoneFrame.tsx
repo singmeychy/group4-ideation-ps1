@@ -1,13 +1,19 @@
 import type { ReactNode } from "react";
 
+/**
+ * Phone mockup for the two in-app roles. On a narrow screen it drops the
+ * bezel and fills the viewport, so the demo still works on a phone.
+ */
 export default function PhoneFrame({ children }: { children: ReactNode }) {
   return (
-    <div className="h-full sm:h-auto sm:flex sm:justify-center sm:py-6">
-      <div className="h-full bg-white flex flex-col overflow-hidden sm:w-[390px] sm:h-[780px] sm:rounded-[40px] sm:border-8 sm:border-gray-900 sm:shadow-xl">
-        <div className="hidden sm:flex h-6 shrink-0 justify-center items-center">
-          <div className="w-24 h-4 bg-gray-900 rounded-full" />
+    <div className="h-full sm:flex sm:h-auto sm:justify-center sm:py-8">
+      <div className="relative flex h-full flex-col overflow-hidden bg-surface sm:h-[760px] sm:w-[384px] sm:rounded-[44px] sm:border-[10px] sm:border-[#10231a] sm:shadow-float">
+        <div className="hidden h-7 shrink-0 items-center justify-center bg-surface sm:flex">
+          <div className="h-5 w-24 rounded-full bg-[#10231a]" />
         </div>
-        <div className="flex-1 overflow-y-auto">{children}</div>
+        <div className="scroll-quiet flex-1 overflow-y-auto overscroll-contain">
+          {children}
+        </div>
       </div>
     </div>
   );

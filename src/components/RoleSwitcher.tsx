@@ -1,10 +1,6 @@
-export type Role = "organizer" | "staff" | "attendee";
-
-const roles: { id: Role; label: string; tag: string }[] = [
-  { id: "organizer", label: "Organizer", tag: "B2B · in-app" },
-  { id: "staff", label: "Grab Staff", tag: "B2B · internal" },
-  { id: "attendee", label: "Attendee", tag: "B2C · in-app" },
-];
+import Icon from "./Icon";
+import { cn } from "../lib/cn";
+import { roleViews, type Role } from "../lib/roles";
 
 interface Props {
   role: Role;
@@ -13,24 +9,45 @@ interface Props {
 
 export default function RoleSwitcher({ role, onChange }: Props) {
   return (
-    <div className="shrink-0 bg-white border-b px-3 sm:px-6 py-2 sm:py-3 flex items-center gap-2 overflow-x-auto">
-      <span className="hidden sm:inline font-bold text-[#00B14F] mr-4 whitespace-nowrap">
-        Grab Event Partner Hub
-      </span>
-      {roles.map((r) => (
-        <button
-          key={r.id}
-          onClick={() => onChange(r.id)}
-          className={`px-3 py-2 rounded-lg text-sm border whitespace-nowrap ${
-            role === r.id
-              ? "bg-[#00B14F] text-white border-[#00B14F]"
-              : "bg-white text-gray-700 hover:bg-gray-50"
-          }`}
+    <header className="shrink-0 border-b border-line bg-surface">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
+        <div className="flex items-center gap-2.5">
+          <div className="grid h-9 w-9 place-items-center rounded-xl bg-brand text-white">
+            <Icon name="handshake" size={20} />
+          </div>
+          <div className="leading-tight">
+            <p className="text-sm font-bold text-ink">Grab Event Partner</p>
+            <p className="text-[11px] text-ink-3">Interactive prototype</p>
+          </div>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Switch demo role"
+          className="ml-auto flex items-center gap-1 rounded-xl bg-canvas p-1"
         >
-          {r.label}
-          <span className="hidden sm:inline ml-2 text-xs opacity-70">{r.tag}</span>
-        </button>
-      ))}
-    </div>
+          {roleViews.map((r) => {
+            const selected = r.id === role;
+            return (
+              <button
+                key={r.id}
+                role="tab"
+                aria-selected={selected}
+                onClick={() => onChange(r.id)}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors",
+                  selected
+                    ? "bg-surface text-brand-dark shadow-soft"
+                    : "text-ink-3 hover:text-ink"
+                )}
+              >
+                <Icon name={r.icon} size={15} />
+                {r.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </header>
   );
 }

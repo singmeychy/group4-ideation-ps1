@@ -1,33 +1,57 @@
+import { useState, type ReactNode } from "react";
 import { ProposalProvider } from "./context/ProposalContext";
-import { useState } from "react";
-import RoleSwitcher, { type Role } from "./components/RoleSwitcher";
+import RoleSwitcher from "./components/RoleSwitcher";
 import PhoneFrame from "./components/PhoneFrame";
 import OrganizerPage from "./pages/OrganizerPage";
-import AttendeePage from "./pages/AttendeePage";
+// import AttendeePage from "./pages/AttendeePage";
 import StaffPage from "./pages/StaffPage";
+import type { Role } from "./lib/roles";
+import { cn } from "./lib/cn";
 
 export default function App() {
   const [role, setRole] = useState<Role>("organizer");
 
-    return (
+  return (
     <ProposalProvider>
-      <div className="h-dvh flex flex-col bg-gray-100">
+      <div className="flex h-dvh flex-col bg-canvas">
         <RoleSwitcher role={role} onChange={setRole} />
 
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          {role === "organizer" && (
+        {/*
+          All three roles stay mounted and the inactive ones are hidden, so
+          switching roles mid-demo never loses the screen you were on.
+        */}
+        <main className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
+          <RoleView active={role === "organizer"}>
             <PhoneFrame>
               <OrganizerPage />
             </PhoneFrame>
-          )}
-          {role === "attendee" && (
+          </RoleView>
+
+          <RoleView active={role === "staff"}>
+            <StaffPage />
+          </RoleView>
+
+          {/* <RoleView active={role === "attendee"}>
             <PhoneFrame>
               <AttendeePage />
             </PhoneFrame>
-          )}
-          {role === "staff" && <StaffPage />}
-        </div>
+          </RoleView> */}
+        </main>
       </div>
     </ProposalProvider>
+  );
+}
+
+function RoleView({
+  active,
+  children,
+}: {
+  active: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn("h-full", !active && "hidden")} aria-hidden={!active}>
+      {children}
+    </div>
   );
 }

@@ -1,15 +1,54 @@
 import type { ProposalStatus } from "../types/proposal";
 
-export const staffStatus: Record<ProposalStatus, { label: string; className: string }> = {
-  new: { label: "New", className: "bg-yellow-100 text-yellow-700" },
-  negotiating: { label: "Negotiating", className: "bg-blue-100 text-blue-700" },
-  approved: { label: "Approved", className: "bg-green-100 text-green-700" },
-  rejected: { label: "Rejected", className: "bg-gray-200 text-gray-600" },
+export type StatusTone = "brand" | "warn" | "info" | "muted";
+
+export interface StatusView {
+  label: string;
+  tone: StatusTone;
+}
+
+/** How Grab's internal team sees a proposal's state. */
+export const staffStatus: Record<ProposalStatus, StatusView> = {
+  new: { label: "Needs review", tone: "warn" },
+  negotiating: { label: "Negotiating", tone: "info" },
+  approved: { label: "Approved", tone: "brand" },
+  rejected: { label: "Declined", tone: "muted" },
 };
 
-export const organizerStatus: Record<ProposalStatus, { label: string; className: string }> = {
-  new: { label: "Under review", className: "bg-yellow-100 text-yellow-700" },
-  negotiating: { label: "In discussion", className: "bg-blue-100 text-blue-700" },
-  approved: { label: "Approved", className: "bg-green-100 text-green-700" },
-  rejected: { label: "Not selected", className: "bg-gray-100 text-gray-600" },
+/** The same state, worded for the organizer who submitted it. */
+export const organizerStatus: Record<ProposalStatus, StatusView> = {
+  new: { label: "Under review", tone: "warn" },
+  negotiating: { label: "In discussion", tone: "info" },
+  approved: { label: "Approved", tone: "brand" },
+  rejected: { label: "Not selected", tone: "muted" },
 };
+
+/** The four stages an application moves through, for the Track tab. */
+export const trackStages = ["Submitted", "In review", "Decision", "Promo codes"];
+
+export interface TrackProgress {
+  /** How many of the four stages are complete. */
+  reached: number;
+  /** What the organizer is waiting on, or what just happened. */
+  caption: string;
+  /** A closed application stops advancing. */
+  closed: boolean;
+}
+
+export function trackProgress(
+  status: ProposalStatus,
+  hasPromo: boolean
+): TrackProgress {
+  switch (status) {
+    case "new":
+      return { reached: 2, caption: "Grab is reviewing your proposal", closed: false };
+    case "negotiating":
+      return { reached: 2, caption: "Grab replied — check the chat", closed: false };
+    case "approved":
+      return hasPromo
+        ? { reached: 4, caption: "Codes claimed — share them with guests", closed: false }
+        : { reached: 3, caption: "Approved — claim your promo codes", closed: false };
+    case "rejected":
+      return { reached: 3, caption: "Not selected this time", closed: true };
+  }
+}

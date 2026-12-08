@@ -1,20 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import { useProposals } from "../context/ProposalContext";
+import { useProposals } from "../context/proposalStore";
 import type { Sender } from "../types/message";
+import Icon from "./Icon";
+import { cn } from "../lib/cn";
 
 interface Props {
   proposalId: string;
   as: Sender;
   tall?: boolean;
+  /** Stretch to the height of the parent instead of using a fixed height. */
+  fill?: boolean;
 }
 
-export default function ChatThread({ proposalId, as, tall }: Props) {
+const time = (t: number) =>
+  new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+export default function ChatThread({ proposalId, as, tall, fill }: Props) {
   const { messages, dispatch } = useProposals();
   const [text, setText] = useState("");
   const boxRef = useRef<HTMLDivElement>(null);
 
   const thread = messages.filter((m) => m.proposalId === proposalId);
-  const otherParty = as === "organizer" ? "Grab Partnership Team" : "Organizer";
 
   useEffect(() => {
     if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight;
@@ -28,37 +34,50 @@ export default function ChatThread({ proposalId, as, tall }: Props) {
   }
 
   return (
-    <div className="bg-white rounded-xl border">
-      <div className="px-4 py-2 border-b">
-        <p className="text-sm font-semibold text-gray-800">💬 {otherParty}</p>
-      </div>
-
+    <div
+      className={cn(
+        "overflow-hidden border-line bg-surface",
+        fill
+          ? "flex h-full min-h-0 flex-col"
+          : "rounded-card border shadow-soft"
+      )}
+    >
       <div
         ref={boxRef}
-        className={`${tall ? "h-[440px]" : "h-64"} overflow-y-auto px-3 py-3 space-y-2 bg-gray-50`}
+        className={cn(
+          "scroll-quiet space-y-2.5 overflow-y-auto bg-canvas px-3 py-3.5",
+          fill ? "min-h-0 flex-1" : tall ? "h-[400px]" : "h-60"
+        )}
       >
         {thread.length === 0 && (
-          <p className="text-xs text-gray-400 text-center mt-6">
-            No messages yet. Say hello!
+          <p className="mt-8 text-center text-[11.5px] text-ink-4">
+            No messages yet — say hello.
           </p>
         )}
+
         {thread.map((m) => {
           const mine = m.from === as;
           return (
-            <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+            <div
+              key={m.id}
+              className={cn("flex animate-fade", mine ? "justify-end" : "justify-start")}
+            >
               <div
-                className={`max-w-[80%] rounded-2xl px-3 py-2 text-sm ${
+                className={cn(
+                  "max-w-[82%] px-3 py-2 text-[13px] leading-snug shadow-soft",
                   mine
-                    ? "bg-[#00B14F] text-white rounded-br-sm"
-                    : "bg-white border text-gray-800 rounded-bl-sm"
-                }`}
+                    ? "rounded-2xl rounded-br-md bg-brand text-white"
+                    : "rounded-2xl rounded-bl-md border border-line bg-surface text-ink"
+                )}
               >
                 <p>{m.text}</p>
-                <p className={`text-[10px] mt-1 ${mine ? "text-white/70" : "text-gray-400"}`}>
-                  {new Date(m.time).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
+                <p
+                  className={cn(
+                    "tnum mt-1 text-[10px]",
+                    mine ? "text-white/70" : "text-ink-4"
+                  )}
+                >
+                  {time(m.time)}
                 </p>
               </div>
             </div>
@@ -66,9 +85,9 @@ export default function ChatThread({ proposalId, as, tall }: Props) {
         })}
       </div>
 
-      <div className="p-2 border-t flex gap-2">
+      <div className="flex shrink-0 items-center gap-2 border-t border-line p-2.5">
         <input
-          className="flex-1 border rounded-full px-3 py-2 text-sm outline-none focus:border-[#00B14F]"
+          className="h-10 flex-1 rounded-full border border-line bg-canvas px-3.5 text-[13px] text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-brand focus:bg-surface"
           placeholder="Type a message"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -77,9 +96,10 @@ export default function ChatThread({ proposalId, as, tall }: Props) {
         <button
           onClick={send}
           disabled={!text.trim()}
-          className="px-4 rounded-full bg-[#00B14F] text-white text-sm font-semibold disabled:bg-gray-300"
+          aria-label="Send message"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand text-white transition-colors hover:bg-brand-dark disabled:bg-[#d7ddda] disabled:text-ink-4"
         >
-          Send
+          <Icon name="send" size={17} />
         </button>
       </div>
     </div>

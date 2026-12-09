@@ -16,16 +16,22 @@ export interface KindView {
   fit: number;
   /** How likely guests are to need a ride to and from it. */
   ride: number;
+  /**
+   * How often this kind of thing recurs. The form no longer asks, so the
+   * long-term score starts from the nature of the event and the reviewer
+   * confirms it in the chat.
+   */
+  cadence: Cadence;
 }
 
 export const PARTNER_KINDS: Record<PartnerKind, KindView> = {
-  "career-fair": { label: "Career or job fair", short: "Career fair", icon: "users", fit: 90, ride: 85 },
-  school: { label: "School or campus event", short: "School event", icon: "clipboard", fit: 88, ride: 78 },
-  festival: { label: "Festival or concert", short: "Festival", icon: "megaphone", fit: 72, ride: 85 },
-  corporate: { label: "Business or corporate", short: "Business", icon: "store", fit: 62, ride: 70 },
-  kol: { label: "KOL or influencer event", short: "KOL event", icon: "sparkle", fit: 70, ride: 60 },
-  wedding: { label: "Wedding or party", short: "Wedding", icon: "bowl", fit: 45, ride: 65 },
-  other: { label: "Something else", short: "Something else", icon: "grid", fit: 55, ride: 60 },
+  "career-fair": { label: "Career or job fair", short: "Career fair", icon: "users", cadence: "yearly", fit: 90, ride: 85 },
+  school: { label: "School or campus event", short: "School event", icon: "clipboard", cadence: "quarterly", fit: 88, ride: 78 },
+  festival: { label: "Festival or concert", short: "Festival", icon: "megaphone", cadence: "yearly", fit: 72, ride: 85 },
+  corporate: { label: "Business or corporate", short: "Business", icon: "store", cadence: "yearly", fit: 62, ride: 70 },
+  kol: { label: "KOL or influencer event", short: "KOL event", icon: "sparkle", cadence: "quarterly", fit: 70, ride: 60 },
+  wedding: { label: "Wedding or party", short: "Wedding", icon: "bowl", cadence: "first", fit: 45, ride: 65 },
+  other: { label: "Something else", short: "Something else", icon: "grid", cadence: "first", fit: 55, ride: 60 },
 };
 
 export const CADENCES: Record<Cadence, { label: string; score: number }> = {
@@ -98,6 +104,16 @@ export function proposalRef(id: string): string {
 /** The organizer's domain — the quickest read on who actually sent it. */
 export const organizerName = (email: string) =>
   email.split("@")[1]?.split(".")[0] ?? email;
+
+/**
+ * The organizer no longer states a code volume — they just ask for promo
+ * codes — so Grab proposes one from the crowd size: roughly a quarter of
+ * guests, which is the share that typically rides. The reviewer can still
+ * negotiate it up or down in the chat.
+ */
+export function suggestedCodes(audienceSize: number): number {
+  return Math.max(50, Math.round(audienceSize / 4 / 50) * 50);
+}
 
 /** Roughly what the in-kind sponsorship costs Grab, for the exchange view. */
 export const codeValue = (codes: number) => codes * 2;

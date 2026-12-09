@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useProposals } from "../context/proposalStore";
-import type { Cadence, PartnerKind, Proposal } from "../types/proposal";
-import { BOOTH_SPOTS, CADENCES, PARTNER_KINDS } from "../lib/partner";
+import type { PartnerKind, Proposal } from "../types/proposal";
+import {
+  BOOTH_SPOTS,
+  PARTNER_KINDS,
+  suggestedCodes,
+} from "../lib/partner";
 import Icon, { type IconName } from "../components/Icon";
 import { Button, Meter, ScreenHeader } from "../components/ui";
 import { cn } from "../lib/cn";
+import { eventDays, formatDates } from "../lib/dates";
 
 interface Props {
   onSubmitted: () => void;
@@ -32,27 +37,8 @@ const sizeOptions: { id: string; label: string; value: number }[] = [
   { id: "xl", label: "1,000+", value: 1500 },
 ];
 
-const audienceOptions: Option[] = [
-  { id: "students", label: "University students" },
-  { id: "young", label: "Young professionals" },
-  { id: "highschool", label: "High school students" },
-  { id: "families", label: "Families" },
-  { id: "tourists", label: "Tourists & visitors" },
-  { id: "business", label: "Business & corporate" },
-];
-
-/** Grab sponsors in kind, so the ask is sized in promo codes. */
-const codeOptions: { id: string; label: string; value: number }[] = [
-  { id: "c1", label: "Up to 100", value: 100 },
-  { id: "c2", label: "100 – 300", value: 250 },
-  { id: "c3", label: "300 – 1,000", value: 600 },
-  { id: "c4", label: "More than 1,000", value: 1500 },
-];
-
 const askOptions: Option[] = [
-  { id: "pickup", label: "Pickup & drop-off point" },
-  { id: "food", label: "Food delivery for guests" },
-  { id: "prizes", label: "Vouchers as prizes" },
+  { id: "prizes", label: "Promo codes for guests" },
   { id: "cash", label: "Cash sponsorship" },
 ];
 
@@ -70,11 +56,6 @@ const boothOptions: Option[] = Object.keys(BOOTH_SPOTS).map((id) => ({
   label: id,
 }));
 
-const cadenceOptions: Option[] = (Object.keys(CADENCES) as Cadence[]).map((id) => ({
-  id,
-  label: CADENCES[id].label,
-}));
-
 const STEPS = ["Your event", "What you need", "What Grab gets"];
 
 const labelsOf = (options: Option[], ids: string[]) =>
@@ -87,15 +68,14 @@ export default function OrganizerForm({ onSubmitted }: Props) {
   const [kind, setKind] = useState<PartnerKind | "">("");
   const [eventName, setEventName] = useState("");
   const [date, setDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [sizeId, setSizeId] = useState("");
   const [location, setLocation] = useState("");
-  const [audienceIds, setAudienceIds] = useState<string[]>([]);
-  const [codesId, setCodesId] = useState("");
   const [askIds, setAskIds] = useState<string[]>([]);
   const [note, setNote] = useState("");
+  const [offerNote, setOfferNote] = useState("");
   const [visibility, setVisibility] = useState<string[]>([]);
   const [boothSpot, setBoothSpot] = useState("");
-  const [cadence, setCadence] = useState<Cadence | "">("");
   const [email, setEmail] = useState("");
   /** The real file, so the Grab team opens the document, not just its name. */
   const [file, setFile] = useState<File | null>(null);
@@ -104,9 +84,8 @@ export default function OrganizerForm({ onSubmitted }: Props) {
 
   const stepDone = [
     kind !== "" && eventName.trim() !== "" && date !== "" && sizeId !== "" && location.trim() !== "",
-    codesId !== "" && audienceIds.length > 0,
+    true, // everything left on this step is optional
     visibility.length > 0 &&
-      cadence !== "" &&
       (!wantsBooth || boothSpot !== "") &&
       file !== null &&
       /\S+@\S+\.\S+/.test(email),
@@ -118,12 +97,11 @@ export default function OrganizerForm({ onSubmitted }: Props) {
     // Step 3 cannot be completed without a deck, so this never fires early.
     if (!file) return;
 
-    const codes = codeOptions.find((c) => c.id === codesId);
     const size = sizeOptions.find((s) => s.id === sizeId);
-    const asks = [
-      `${codes?.label ?? ""} promo codes for guests`,
-      ...labelsOf(askOptions, askIds),
-    ];
+    const guests = size?.value ?? 0;
+    // Promo codes are Grab's default in-kind support when nothing is picked.
+    const picked = labelsOf(askOptions, askIds);
+    const asks = picked.length ? picked : ["Promo codes for guests"];
 
     const proposal: Proposal = {
       id: `p${Date.now()}`,
@@ -131,15 +109,20 @@ export default function OrganizerForm({ onSubmitted }: Props) {
       partnerKind: (kind || "other") as PartnerKind,
       contactEmail: email.trim(),
       date,
+      endDate: endDate && endDate !== date ? endDate : undefined,
       location: location.trim(),
-      audienceType: labelsOf(audienceOptions, audienceIds).join(", "),
-      audienceSize: size?.value ?? 0,
+      // No longer asked — the team reads the audience from the event kind.
+      audienceType: "",
+      audienceSize: guests,
       keyAsk: [asks.join(", "), note.trim()].filter(Boolean).join(" — "),
-      codesNeeded: codes?.value ?? 0,
-      inReturn: labelsOf(visibilityOptions, visibility).join(", "),
+      codesNeeded: suggestedCodes(guests),
+      inReturn: [labelsOf(visibilityOptions, visibility).join(", "), offerNote.trim()]
+        .filter(Boolean)
+        .join(" — "),
       visibility,
       boothSpot: wantsBooth ? boothSpot : undefined,
-      cadence: (cadence || "first") as Cadence,
+      // Not asked — assumed from the event kind, confirmed in the chat.
+      cadence: PARTNER_KINDS[(kind || "other") as PartnerKind].cadence,
       attachment: {
         name: file.name,
         size: file.size,
@@ -190,7 +173,14 @@ export default function OrganizerForm({ onSubmitted }: Props) {
               onChange={setEventName}
               placeholder="Campus Career Fair"
             />
-            <Field label="Date" type="date" value={date} onChange={setDate} />
+            <DateRange
+              start={date}
+              end={endDate}
+              onChange={(from, to) => {
+                setDate(from);
+                setEndDate(to);
+              }}
+            />
             <Select
               label="How many guests?"
               placeholder="Choose a range"
@@ -214,24 +204,9 @@ export default function OrganizerForm({ onSubmitted }: Props) {
             blurb="Grab usually sponsors in kind — promo codes your guests use to ride."
           >
             <MultiSelect
-              label="Who will attend?"
-              placeholder="Choose all that fit"
-              help="Grab looks hardest at students and young adults — the riders who stay."
-              options={audienceOptions}
-              selected={audienceIds}
-              onToggle={(id) => setAudienceIds(toggle(audienceIds, id))}
-            />
-            <Select
-              label="How many promo codes?"
-              placeholder="Choose a range"
-              options={codeOptions}
-              value={codesId}
-              onChange={setCodesId}
-            />
-            <MultiSelect
-              label="Anything else you need?"
-              optional
-              placeholder="Nothing else"
+              label="Your Key ask"
+        
+              placeholder="Select all that apply"
               options={askOptions}
               selected={askIds}
               onToggle={(id) => setAskIds(toggle(askIds, id))}
@@ -241,7 +216,7 @@ export default function OrganizerForm({ onSubmitted }: Props) {
               optional
               value={note}
               onChange={setNote}
-              placeholder="One line is enough"
+              placeholder="Anything else you need?"
             />
           </StepCard>
         )}
@@ -269,14 +244,15 @@ export default function OrganizerForm({ onSubmitted }: Props) {
                 onChange={setBoothSpot}
               />
             )}
-            <Select
-              label="How often do you run events?"
-              placeholder="Choose one"
-              help="Grab prefers partners it can come back to."
-              options={cadenceOptions}
-              value={cadence}
-              onChange={(id) => setCadence(id as Cadence)}
+            <TextArea
+              label="Add a note"
+              optional
+              value={offerNote}
+              onChange={setOfferNote}
+              placeholder="Anything else you can offer Grab?"
+              help="A stage mention, a post to your followers, first call on your next event."
             />
+
             <Field
               label="Your email"
               type="email"
@@ -544,6 +520,270 @@ function MultiSelect({
       </div>
       {help && <p className="mt-1 text-[11px] text-ink-4">{help}</p>}
     </div>
+  );
+}
+
+/* ----------------------------------------------------------- DateRange */
+
+const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
+
+const iso = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate(),
+  ).padStart(2, "0")}`;
+
+const startOfToday = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+};
+
+/** The Monday-first grid of a month, padded with the days either side. */
+function monthGrid(year: number, month: number): Date[] {
+  const first = new Date(year, month, 1);
+  const lead = (first.getDay() + 6) % 7; // Sunday is 0, but weeks start Monday
+  const cells: Date[] = [];
+  for (let i = 0; i < 42; i += 1) {
+    cells.push(new Date(year, month, 1 - lead + i));
+  }
+  return cells;
+}
+
+/**
+ * Reads as a normal field until it is tapped, then drops a calendar where
+ * one tap sets the start and the next the end — the same gesture as booking
+ * a hotel, so nobody has to think about which of two boxes they are filling.
+ */
+function DateRange({
+  start,
+  end,
+  onChange,
+}: {
+  start: string;
+  end: string;
+  onChange: (start: string, end: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const today = startOfToday();
+  const anchor = start ? new Date(`${start}T00:00:00`) : today;
+  const [view, setView] = useState(() => new Date(anchor.getFullYear(), anchor.getMonth(), 1));
+  /** Shade the half-picked range as the pointer moves, before the second tap. */
+  const [hover, setHover] = useState("");
+
+  // Tapping anywhere else closes the calendar, as a native picker would.
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+
+  // The calendar is taller than the space left below the field, so bring the
+  // whole of it into view rather than leaving the last week under the fold.
+  useEffect(() => {
+    if (!open) return;
+    panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [open]);
+
+  const picking = start !== "" && end === "";
+  const days = eventDays(start, end);
+  const provisionalEnd = end || (picking && hover > start ? hover : "");
+
+  function pick(value: string) {
+    if (!picking) {
+      onChange(value, "");   // first tap, or starting over
+      setHover("");
+      return;
+    }
+    if (value < start) {
+      onChange(value, "");   // tapped earlier than the start — make it the new start
+      return;
+    }
+    onChange(start, value === start ? "" : value);
+    if (value !== start) setOpen(false);   // range closed; get out of the way
+  }
+
+  function shift(months: number) {
+    setView((v) => new Date(v.getFullYear(), v.getMonth() + months, 1));
+  }
+
+  const cells = monthGrid(view.getFullYear(), view.getMonth());
+  const canGoBack =
+    view.getFullYear() > today.getFullYear() ||
+    (view.getFullYear() === today.getFullYear() && view.getMonth() > today.getMonth());
+
+  return (
+    <div ref={box}>
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-[12px] font-semibold text-ink-2">When is it?</p>
+        {start && (
+          <span className="text-[11px] text-ink-4">{days > 1 ? `${days} days` : "1 day"}</span>
+        )}
+      </div>
+
+      <div className="mt-1.5">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className={cn(
+            "flex w-full items-center gap-2 rounded-xl border bg-surface py-2.5 pl-3 pr-3 text-left text-sm transition-colors",
+            open ? "border-brand" : "border-line",
+            start ? "text-ink" : "text-ink-4",
+          )}
+        >
+          <span className="min-w-0 flex-1 truncate">
+            {start ? formatDates(start, end) : "Pick your dates"}
+          </span>
+          <Icon name="calendar" size={15} className="shrink-0 text-ink-4" />
+        </button>
+
+        {open && (
+          <div
+            ref={panel}
+            // scroll-mb clears the sticky Continue bar, which floats over the
+            // bottom of the scroll area and would otherwise cover the last week.
+            className="mt-1.5 scroll-mb-24 rounded-xl border border-line bg-canvas p-3"
+          >
+            {/* Month navigation */}
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => shift(-1)}
+                disabled={!canGoBack}
+                aria-label="Previous month"
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-canvas disabled:opacity-30"
+              >
+                <Icon name="arrow-left" size={16} />
+              </button>
+              <span className="text-[13px] font-semibold text-ink">
+                {view.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}
+              </span>
+              <button
+                type="button"
+                onClick={() => shift(1)}
+                aria-label="Next month"
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-canvas"
+              >
+                <Icon name="arrow-right" size={16} />
+              </button>
+            </div>
+
+            <div className="mt-2 grid grid-cols-7 gap-y-0.5">
+              {WEEKDAYS.map((d, i) => (
+                <span
+                  key={i}
+                  className="py-1 text-center text-[10px] font-semibold uppercase text-ink-4"
+                >
+                  {d}
+                </span>
+              ))}
+
+              {cells.map((cell) => {
+                const value = iso(cell);
+                const outside = cell.getMonth() !== view.getMonth();
+                const past = cell < today;
+                const isStart = value === start;
+                const isEnd = value === provisionalEnd;
+                const inside =
+                  start !== "" &&
+                  provisionalEnd !== "" &&
+                  value > start &&
+                  value < provisionalEnd;
+
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    disabled={past}
+                    onClick={() => pick(value)}
+                    onMouseEnter={() => picking && setHover(value)}
+                    className={cn(
+                      "relative h-9 text-[13px] tnum transition-colors",
+                      // Square band behind the middle of the range, so days join up
+                      inside && "bg-brand-soft text-ink",
+                      isStart && provisionalEnd && "rounded-l-lg bg-brand-soft",
+                      isEnd && "rounded-r-lg bg-brand-soft",
+                      !inside && !isStart && !isEnd && "rounded-lg hover:bg-canvas",
+                      past && "text-ink-4 opacity-40 hover:bg-transparent",
+                      outside && !past && "text-ink-4",
+                      !outside && !past && !inside && "text-ink-2",
+                    )}
+                  >
+                    {isStart || isEnd ? (
+                      <span className="absolute inset-0.5 flex items-center justify-center rounded-lg bg-brand font-semibold text-white">
+                        {cell.getDate()}
+                      </span>
+                    ) : (
+                      cell.getDate()
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-1 flex items-center justify-between gap-2 border-t border-line pt-2">
+              <span className="min-w-0 truncate text-[11px] text-ink-4">
+                {picking ? "Tap the last day" : start ? formatDates(start, end) : "Tap the first day"}
+              </span>
+              {start && (
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="shrink-0 rounded-lg px-2 py-1 text-[12px] font-semibold text-brand transition-colors hover:bg-brand-soft"
+                >
+                  {picking ? "Just one day" : "Done"}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <p className="mt-1 text-[11px] text-ink-4">
+        {start ? "Tap to change" : "One day or several — tap to pick."}
+      </p>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ TextArea */
+
+/** Field's multi-line sibling, for the answers that need a sentence. */
+function TextArea({
+  label,
+  value,
+  onChange,
+  placeholder,
+  optional,
+  help,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  optional?: boolean;
+  help?: string;
+}) {
+  return (
+    <label className="block">
+      <span className="text-[12px] font-semibold text-ink-2">
+        {label}
+        {optional && <span className="ml-1.5 font-normal text-ink-4">optional</span>}
+      </span>
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        rows={3}
+        className="mt-1.5 w-full resize-none rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-brand"
+      />
+      {help && <span className="mt-1 block text-[11px] text-ink-4">{help}</span>}
+    </label>
   );
 }
 

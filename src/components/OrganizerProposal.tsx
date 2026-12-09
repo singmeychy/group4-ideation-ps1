@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useProposals } from "../context/proposalStore";
+import { formatDates } from "../lib/dates";
 import { organizerStatus } from "../lib/status";
 import { CADENCES } from "../lib/partner";
 import Icon from "./Icon";
@@ -32,7 +33,7 @@ export default function OrganizerProposal({ proposalId, onBack }: Props) {
     <div className="flex min-h-full flex-col bg-canvas">
       <ScreenHeader
         title={p.eventName}
-        subtitle={p.date}
+        subtitle={formatDates(p.date, p.endDate)}
         onBack={onBack}
         right={<Badge tone={s.tone}>{s.label}</Badge>}
       />
@@ -94,16 +95,10 @@ export default function OrganizerProposal({ proposalId, onBack }: Props) {
             />
             <DataPoint
               icon="ticket"
-              label="Codes asked"
+              label="Codes proposed"
               value={p.codesNeeded.toLocaleString()}
             />
             <DataPoint className="col-span-2" icon="location" label="Location" value={p.location} />
-            <DataPoint
-              className="col-span-2"
-              icon="users"
-              label="Audience"
-              value={p.audienceType || "Not specified"}
-            />
             <DataPoint
               className="col-span-2"
               icon="ticket"
@@ -121,7 +116,7 @@ export default function OrganizerProposal({ proposalId, onBack }: Props) {
             <DataPoint
               className="col-span-2"
               icon="calendar"
-              label="You run events"
+              label="Grab assumes this runs"
               value={CADENCES[p.cadence].label}
             />
           </Card>

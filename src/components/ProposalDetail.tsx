@@ -24,6 +24,7 @@ import {
 import Icon from "./Icon";
 import { Badge, Button, Card, DataPoint, Meter, ScoreRing, SectionTitle } from "./ui";
 import { cn } from "../lib/cn";
+import { eventDays, formatDates } from "../lib/dates";
 
 export default function ProposalDetail({
   proposal,
@@ -107,7 +108,7 @@ export default function ProposalDetail({
               <span>·</span>
               <span>{proposal.location}</span>
               <span>·</span>
-              <span className="tnum">{proposal.date}</span>
+              <span className="tnum">{formatDates(proposal.date, proposal.endDate)}</span>
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -230,6 +231,10 @@ export default function ProposalDetail({
             <p className="mt-0.5 text-[11.5px] text-ink-3">
               ≈ ${codeValue(proposal.codesNeeded).toLocaleString()} in ride value
             </p>
+            <p className="mt-0.5 text-[11px] text-ink-4">
+              Suggested for {proposal.audienceSize.toLocaleString()} guests —
+              negotiable
+            </p>
             <p className="mt-2 text-[12px] leading-snug text-ink-2">{proposal.keyAsk}</p>
           </div>
           <div className="rounded-xl border border-brand-line bg-brand-soft p-3.5">
@@ -251,11 +256,12 @@ export default function ProposalDetail({
           </div>
           <p className="flex items-center gap-1.5 text-[12px] text-ink-3 sm:col-span-2">
             <Icon name="calendar" size={13} className="shrink-0 text-ink-4" />
+            {/* Not asked on the form — assumed from the event kind, so confirm it in chat. */}
             {proposal.cadence === "first"
-              ? "Their first event — no track record yet, worth asking about the next one."
-              : `Runs events ${CADENCES[
+              ? "Usually a one-off — no track record yet, worth asking about the next one."
+              : `This kind of event usually runs ${CADENCES[
                   proposal.cadence
-                ].label.toLowerCase()} — a partner Grab can come back to.`}
+                ].label.toLowerCase()} — likely a partner Grab can come back to.`}
           </p>
         </Card>
       </section>
@@ -339,8 +345,8 @@ export default function ProposalDetail({
         <Card className="grid grid-cols-1 gap-x-5 gap-y-3.5 p-4 sm:grid-cols-2">
           <DataPoint
             icon="calendar"
-            label="Date"
-            value={proposal.date}
+            label={eventDays(proposal.date, proposal.endDate) > 1 ? "Dates" : "Date"}
+            value={formatDates(proposal.date, proposal.endDate)}
             loading={extracting}
           />
           <DataPoint
@@ -352,7 +358,10 @@ export default function ProposalDetail({
           <DataPoint
             icon="users"
             label="Audience"
-            value={`${proposal.audienceType || "Not specified"} · ${proposal.audienceSize} guests`}
+            value={`${
+              proposal.audienceType ||
+              `Typical for a ${PARTNER_KINDS[proposal.partnerKind].label.toLowerCase()}`
+            } · ${proposal.audienceSize.toLocaleString()} guests`}
             loading={extracting}
           />
           <DataPoint

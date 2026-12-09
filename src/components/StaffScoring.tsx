@@ -103,18 +103,10 @@ export default function StaffScoring() {
             );
           })}
         </Card>
-        <p className="mt-2 text-[11.5px] leading-snug text-ink-4">
-          A proposal is routed by the size of the ask: under 150 codes and 600
-          guests clears the same day, 500+ codes or 2,000+ guests needs sign-off.
-        </p>
+      
       </section>
 
-      <p className="flex items-start gap-2 rounded-card border border-brand-line bg-brand-soft p-3.5 text-[12px] leading-snug text-ink-2">
-        <Icon name="sparkle" size={14} className="mt-px shrink-0 text-brand-dark" />
-        In this prototype the extraction and scoring are simulated locally — see
-        <code className="mx-1 rounded bg-white px-1 py-px text-[11px]">lib/score.ts</code>
-        for the exact model.
-      </p>
+     
     </div>
   );
 }

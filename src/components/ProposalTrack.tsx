@@ -5,6 +5,7 @@ import type { Proposal, ProposalStatus } from "../types/proposal";
 import Icon from "./Icon";
 import { Badge, Button, Card, EmptyState, ScreenHeader } from "./ui";
 import { cn } from "../lib/cn";
+import { formatDates } from "../lib/dates";
 
 interface Props {
   onOpenProposal: (id: string) => void;
@@ -154,7 +155,7 @@ function ApplicationCard({
 
         <p className="mt-1.5 flex items-center gap-1.5 text-[11.5px] text-ink-3">
           <Icon name="calendar" size={12} />
-          {p.date}
+          {formatDates(p.date, p.endDate)}
           <span className="text-ink-4">·</span>
           <Icon name="location" size={12} />
           <span className="truncate">{p.location}</span>

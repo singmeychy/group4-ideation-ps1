@@ -54,7 +54,9 @@ export interface Proposal {
   eventName: string;
   partnerKind: PartnerKind;
   contactEmail: string;
-  date: string;           // "2026-12-20"
+  date: string;           // start, "2026-12-20"
+  /** Last day, when the event runs longer than one. */
+  endDate?: string;
   location: string;
   audienceType: string;   // "University students"
   audienceSize: number;

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useProposals } from "../context/proposalStore";
 import { totalScore } from "../lib/score";
 import { staffStatus } from "../lib/status";
+import { formatDates } from "../lib/dates";
 import {
   TRACKS,
   daysWaiting,
@@ -75,23 +76,35 @@ export default function StaffPage() {
 /* ----------------------------------------------------------- Proposals */
 
 /** The slices a reviewer works in: the open queue first, history second. */
-type Filter = "pending" | "negotiating" | "decided" | "all";
+type Filter = "pending" | "negotiating" | "approved" | "declined" | "all";
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "pending", label: "To review" },
   { id: "negotiating", label: "Negotiating" },
-  { id: "decided", label: "Decided" },
+  { id: "approved", label: "Approved" },
+  { id: "declined", label: "Declined" },
   { id: "all", label: "All" },
 ];
 
-const matches = (p: Proposal, f: Filter) =>
-  f === "all"
-    ? true
-    : f === "pending"
-      ? p.status === "new"
-      : f === "negotiating"
-        ? p.status === "negotiating"
-        : p.status === "approved" || p.status === "rejected";
+/**
+ * Approved and declined are kept apart rather than lumped into "Decided":
+ * the declined pile is what gets revisited when an organizer comes back with
+ * a better offer, so it has to be reachable on its own.
+ */
+function matches(p: Proposal, f: Filter): boolean {
+  switch (f) {
+    case "all":
+      return true;
+    case "pending":
+      return p.status === "new";
+    case "negotiating":
+      return p.status === "negotiating";
+    case "approved":
+      return p.status === "approved";
+    case "declined":
+      return p.status === "rejected";
+  }
+}
 
 function ProposalsSection({
   selectedId,
@@ -321,7 +334,7 @@ function QueueCard({
         <Icon name="location" size={11} className="shrink-0" />
         <span className="truncate">{proposal.location}</span>
         <span>·</span>
-        <span className="tnum shrink-0">{proposal.date}</span>
+        <span className="tnum shrink-0">{formatDates(proposal.date, proposal.endDate)}</span>
       </p>
 
       <Meter className="mt-2.5" value={score ?? 0} />

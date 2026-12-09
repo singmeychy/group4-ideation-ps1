@@ -1,5 +1,6 @@
 import { useProposals } from "../context/proposalStore";
 import type { Message } from "../types/message";
+import { formatDates } from "./dates";
 
 export const GENERAL_THREAD = "general";
 
@@ -67,7 +68,7 @@ export function useOrganizerThreads(): Thread[] {
   const mine = proposals
     .filter((p) => p.isMine)
     .map((p) =>
-      build(messages, p.id, p.eventName, `${p.date} · ${p.location}`, "staff")
+      build(messages, p.id, p.eventName, `${formatDates(p.date, p.endDate)} · ${p.location}`, "staff")
     )
     .sort(byRecency);
 

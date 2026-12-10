@@ -30,8 +30,8 @@ export default function AttendeePage() {
         {withPromo.length === 0 && (
           <Card>
             <EmptyState icon="bell" title="No event promos yet">
-              In the demo: approve a proposal as <b>Grab team</b>, then claim the codes as
-              the <b>Organizer</b>. The promo lands here.
+              In the demo: as <b>Grab team</b>, approve a proposal and issue
+              its codes under <b>Promos</b>. The promo lands here.
             </EmptyState>
           </Card>
         )}

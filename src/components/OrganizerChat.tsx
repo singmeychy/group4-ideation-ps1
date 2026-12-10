@@ -1,8 +1,8 @@
 import { useOrganizerThreads, GENERAL_THREAD } from "../lib/threads";
 import type { Thread } from "../lib/threads";
 import ChatThread from "./ChatThread";
-import Icon from "./Icon";
-import { ScreenHeader } from "./ui";
+import { Avatar, ScreenHeader } from "./ui";
+import grabLogo from "../assets/grab-logo.svg";
 import { cn } from "../lib/cn";
 
 interface Props {
@@ -26,19 +26,24 @@ const when = (t: number) => {
 export default function OrganizerChat({ openId, onOpen, onBack, isUnread }: Props) {
   const threads = useOrganizerThreads();
   // With no proposals yet there is only one conversation — skip the list.
-  const open = threads.find((t) => t.id === openId) ?? (threads.length === 1 ? threads[0] : undefined);
+  // One conversation means there is no inbox to come back to: the screen is
+  // simply the organizer's chat with Grab.
+  const only = threads.length === 1;
+  const open = threads.find((t) => t.id === openId) ?? (only ? threads[0] : undefined);
 
   if (open) {
     return (
       <div className="flex h-full flex-col bg-canvas">
         <ScreenHeader
-          title={open.id === GENERAL_THREAD ? "Grab Partnership Team" : open.title}
+          title={only ? "Grab Partnership Team" : open.title}
           subtitle={
-            open.id === GENERAL_THREAD
-              ? "Usually replies within a day"
+            only
+              ? open.id === GENERAL_THREAD
+                ? "Usually replies within a day"
+                : `About ${open.title} · Usually replies within a day`
               : "Grab Partnership Team · Usually replies within a day"
           }
-          onBack={threads.length > 1 ? onBack : undefined}
+          onBack={only ? undefined : onBack}
         />
         <div className="min-h-0 flex-1">
           <ChatThread proposalId={open.id} as="organizer" fill />
@@ -76,20 +81,20 @@ function ThreadRow({
   unread: boolean;
   onOpen: () => void;
 }) {
-  const general = t.id === GENERAL_THREAD;
   return (
     <button
       onClick={onOpen}
       className="flex w-full items-start gap-3 bg-surface px-4 py-3.5 text-left transition-colors hover:bg-brand-soft/40"
     >
-      <span
-        className={cn(
-          "grid h-10 w-10 shrink-0 place-items-center rounded-full",
-          general ? "bg-muted-soft text-ink-3" : "bg-brand-soft text-brand-dark"
-        )}
-      >
-        <Icon name={general ? "chat" : "calendar"} size={17} />
-      </span>
+      {/* Grab is on the other end of every one of these, so every row wears
+          the same face. The title says which conversation it is. */}
+      <Avatar
+        name="Grab Partnership Team"
+        src={grabLogo}
+        srcClassName="brightness-0 invert"
+        srcWidth={0.66}
+        tone="bg-brand"
+      />
 
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">

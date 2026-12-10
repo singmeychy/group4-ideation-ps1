@@ -89,9 +89,7 @@ export default function PartnershipApp({ onExit }: Props) {
           ) : (
             <ProposalTrack
               onOpenProposal={setOpenId}
-              onOpenChat={openChat}
               onSubmit={() => go("submit")}
-              unreadIds={unread}
             />
           ))}
 

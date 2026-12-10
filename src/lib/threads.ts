@@ -65,21 +65,36 @@ export function useThreads(): Thread[] {
 export function useOrganizerThreads(): Thread[] {
   const { proposals, messages } = useProposals();
 
+  // Every thread here is with Grab, so the title says what it is ABOUT.
+  // Naming one thread after a team and another after an event reads as if
+  // the event were the other party.
   const mine = proposals
     .filter((p) => p.isMine)
     .map((p) =>
-      build(messages, p.id, p.eventName, `${formatDates(p.date, p.endDate)} · ${p.location}`, "staff")
+      build(
+        messages,
+        p.id,
+        p.eventName,
+        `Your application · ${formatDates(p.date, p.endDate)}`,
+        "staff"
+      )
     )
     .sort(byRecency);
 
-  return [
-    ...mine,
-    build(
-      messages,
-      GENERAL_THREAD,
-      "Grab Partnership Team",
-      "General questions",
-      "staff"
-    ),
-  ];
+  // The general inbox is for people who have not applied yet. Once there is
+  // an application, that application IS the conversation with Grab, so a
+  // second row would only ask the organizer to choose where to write.
+  // It stays if they actually used it before applying.
+  const general = build(
+    messages,
+    GENERAL_THREAD,
+    "General questions",
+    "Anything not about an application",
+    "staff"
+  );
+  const usedGeneral = messages.some(
+    (m) => m.proposalId === GENERAL_THREAD && m.from === "organizer"
+  );
+
+  return mine.length === 0 || usedGeneral ? [...mine, general] : mine;
 }

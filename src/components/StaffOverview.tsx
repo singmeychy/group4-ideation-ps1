@@ -1,5 +1,6 @@
 import { useProposals } from "../context/proposalStore";
 import { totalScore } from "../lib/score";
+import type { ScoringConfig } from "../lib/scoring";
 import { PARTNER_KINDS, TRACKS, daysWaiting, reviewTrack } from "../lib/partner";
 import type { Proposal, ProposalStatus, ReviewTrack } from "../types/proposal";
 import Icon, { type IconName } from "./Icon";
@@ -18,7 +19,7 @@ const pipeline: { status: ProposalStatus; label: string }[] = [
 ];
 
 export default function StaffOverview({ onOpenProposal }: Props) {
-  const { proposals } = useProposals();
+  const { proposals, scoring } = useProposals();
 
   const redeemed = proposals.reduce((n, p) => n + (p.promo?.redeemed ?? 0), 0);
   const reach = proposals
@@ -29,8 +30,8 @@ export default function StaffOverview({ onOpenProposal }: Props) {
   const lanes: ReviewTrack[] = ["fast", "standard", "strategic"];
   const byLane = (lane: ReviewTrack) =>
     waitingNew
-      .filter((p) => reviewTrack(p) === lane)
-      .sort((a, b) => score(b) - score(a));
+      .filter((p) => reviewTrack(p, scoring) === lane)
+      .sort((a, b) => score(b, scoring) - score(a, scoring));
 
   const stats: { icon: IconName; label: string; value: string; note: string }[] = [
     {
@@ -144,7 +145,8 @@ export default function StaffOverview({ onOpenProposal }: Props) {
   );
 }
 
-const score = (p: Proposal) => (p.scores ? totalScore(p.scores) : 0);
+const score = (p: Proposal, cfg: ScoringConfig) =>
+  p.scores ? totalScore(p.scores, cfg) : 0;
 
 /** One line in the queue: the score, who it is, and how long they've waited. */
 function QueueRow({
@@ -154,7 +156,8 @@ function QueueRow({
   proposal: Proposal;
   onOpen: (id: string) => void;
 }) {
-  const total = proposal.scores ? totalScore(proposal.scores) : null;
+  const { scoring } = useProposals();
+  const total = proposal.scores ? totalScore(proposal.scores, scoring) : null;
   const waiting = daysWaiting(proposal);
 
   return (

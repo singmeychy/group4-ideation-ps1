@@ -13,7 +13,7 @@ interface Props {
 const steps: { icon: IconName; title: string; text: string }[] = [
   { icon: "clipboard", title: "Answer 3 short steps", text: "Mostly tapping — about a minute" },
   { icon: "sparkle", title: "Grab reviews", text: "Small events often hear back the same day" },
-  { icon: "ticket", title: "Claim codes here", text: "Your promo code appears in this app" },
+  { icon: "ticket", title: "Codes land here", text: "Grab issues your promo code in this app" },
 ];
 
 const lookFor = [

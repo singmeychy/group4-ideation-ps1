@@ -21,8 +21,14 @@
 
   --color-warn: #b7791f;
   --color-warn-soft: #fdf4e3;
+  --color-warn-line: #f0ddb4;
   --color-info: #1d6fd1;
   --color-info-soft: #eaf2fd;
+  --color-info-line: #c3dbf7;
+  /* A recommendation to decline must never read as a green light. */
+  --color-danger: #b43b3b;
+  --color-danger-soft: #fdeeee;
+  --color-danger-line: #f0c4c4;
   --color-muted-soft: #eef1f0;
 
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
@@ -46,6 +52,43 @@
     font-family: var(--font-sans);
     color: var(--color-ink);
     background: var(--color-canvas);
+  }
+
+  /* The browser default track is near-black, which reads as a filled bar. */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 18px;
+    background: transparent;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--color-muted-soft);
+  }
+  input[type="range"]::-moz-range-track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--color-muted-soft);
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    margin-top: -5px;
+    height: 16px;
+    width: 16px;
+    border-radius: 999px;
+    background: var(--color-brand);
+    border: 2px solid var(--color-surface);
+    box-shadow: 0 1px 3px rgb(13 27 20 / 0.25);
+  }
+  input[type="range"]::-moz-range-thumb {
+    height: 16px;
+    width: 16px;
+    border: 2px solid var(--color-surface);
+    border-radius: 999px;
+    background: var(--color-brand);
   }
 
   /* Numbers stay aligned in scores, counters and prices. */
@@ -103,6 +146,9 @@
   .animate-fade {
     animation: fade 0.2s ease-out both;
   }
+  .animate-slide-in {
+    animation: slide-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
 }
 
 @keyframes rise {
@@ -125,9 +171,21 @@
   }
 }
 
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-rise,
-  .animate-fade {
+  .animate-fade,
+  .animate-slide-in {
     animation: none;
   }
 }

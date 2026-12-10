@@ -1,10 +1,13 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { useProposals } from "../context/proposalStore";
 import { formatDates } from "../lib/dates";
 import { organizerStatus } from "../lib/status";
 import { CADENCES } from "../lib/partner";
 import Icon from "./Icon";
-import { Badge, Button, Card, DataPoint, Meter, ScreenHeader, SectionTitle } from "./ui";
+import { Badge, Button, Card, Meter, ScreenHeader, SectionTitle } from "./ui";
+import type { IconName } from "./Icon";
+import { cn } from "../lib/cn";
 
 interface Props {
   proposalId: string;
@@ -15,7 +18,7 @@ interface Props {
 }
 
 export default function OrganizerProposal({ proposalId, onBack }: Props) {
-  const { proposals, dispatch } = useProposals();
+  const { proposals } = useProposals();
   const p = proposals.find((x) => x.id === proposalId);
   if (!p) return null;
 
@@ -25,7 +28,7 @@ export default function OrganizerProposal({ proposalId, onBack }: Props) {
     negotiating: "Grab wants to discuss the details — open the chat and reply.",
     approved: p.promo
       ? "You're all set — share your code with guests and watch redemptions here."
-      : "Approved! Claim your promo codes and share them with your guests.",
+      : "Approved! Grab is preparing your promo codes — they appear here.",
     rejected: "Not selected this time. You can submit another event any time.",
   }[p.status];
 
@@ -45,16 +48,18 @@ export default function OrganizerProposal({ proposalId, onBack }: Props) {
           <p className="text-[12.5px] leading-snug text-ink-2">{nextStep}</p>
         </div>
 
-        {/* Promo code */}
+        {/* The codes are Grab's to issue, so there is nothing to press
+            here — only the wait, stated plainly. */}
         {p.status === "approved" && !p.promo && (
-          <Button
-            block
-            size="lg"
-            icon="ticket"
-            onClick={() => dispatch({ type: "claimPromo", id: p.id })}
-          >
-            Claim promo codes
-          </Button>
+          <div className="flex items-center gap-2.5 rounded-card border border-line bg-surface p-3.5">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-muted-soft text-ink-3">
+              <Icon name="ticket" size={18} />
+            </span>
+            <p className="text-[12.5px] leading-snug text-ink-2">
+              The Grab team is setting up your promo codes. They show up here
+              as soon as they are issued.
+            </p>
+          </div>
         )}
 
         {p.promo && (
@@ -87,37 +92,40 @@ export default function OrganizerProposal({ proposalId, onBack }: Props) {
         {/* Submitted details */}
         <section>
           <SectionTitle>What you submitted</SectionTitle>
-          <Card className="grid grid-cols-2 gap-x-3 gap-y-3.5 p-3.5">
-            <DataPoint
-              icon="users"
-              label="Guests"
-              value={p.audienceSize.toLocaleString()}
+          <Card className="divide-y divide-line overflow-hidden">
+            {/* The two numbers the whole deal turns on, read first */}
+            <div className="grid grid-cols-2 divide-x divide-line">
+              <Stat
+                icon="users"
+                value={p.audienceSize.toLocaleString()}
+                label="Guests expected"
+              />
+              <Stat
+                icon="ticket"
+                value={p.codesNeeded.toLocaleString()}
+                label="Codes requested"
+              />
+            </div>
+
+            <div className="space-y-2 p-3.5">
+              <Fact icon="location">{p.location}</Fact>
+              <Fact icon="calendar">
+                Runs {CADENCES[p.cadence].label.toLowerCase()}
+              </Fact>
+            </div>
+
+            {/* Both sides of the trade, one chip each instead of a comma
+                run-on, so either list can be read at a glance. */}
+            <ChipList
+              title="You asked Grab for"
+              text={p.keyAsk}
+              tone="bg-brand-soft text-brand-dark border-brand-line"
             />
-            <DataPoint
-              icon="ticket"
-              label="Codes proposed"
-              value={p.codesNeeded.toLocaleString()}
-            />
-            <DataPoint className="col-span-2" icon="location" label="Location" value={p.location} />
-            <DataPoint
-              className="col-span-2"
-              icon="ticket"
-              label="Your ask"
-              value={p.keyAsk}
-            />
-            <DataPoint
-              className="col-span-2"
-              icon="handshake"
-              label="You offer"
-              value={
-                p.boothSpot ? `${p.inReturn} · booth at ${p.boothSpot.toLowerCase()}` : p.inReturn
-              }
-            />
-            <DataPoint
-              className="col-span-2"
-              icon="calendar"
-              label="Grab assumes this runs"
-              value={CADENCES[p.cadence].label}
+            <ChipList
+              title="You offer in return"
+              text={p.inReturn}
+              extra={p.boothSpot ? `Booth at ${p.boothSpot.toLowerCase()}` : undefined}
+              tone="bg-canvas text-ink-2 border-line"
             />
           </Card>
         </section>
@@ -179,4 +187,79 @@ function selectFallback(text: string) {
   } finally {
     field.remove();
   }
+}
+
+/** One headline number, for the facts the whole proposal turns on. */
+function Stat({
+  icon,
+  value,
+  label,
+}: {
+  icon: IconName;
+  value: string;
+  label: string;
+}) {
+  return (
+    <div className="p-3.5">
+      <p className="tnum text-xl font-extrabold leading-none text-ink">{value}</p>
+      <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-ink-3">
+        <Icon name={icon} size={12} />
+        {label}
+      </p>
+    </div>
+  );
+}
+
+/** A plain line of context — no label, because the icon is the label. */
+function Fact({ icon, children }: { icon: IconName; children: ReactNode }) {
+  return (
+    <p className="flex items-center gap-2 text-[13px] text-ink-2">
+      <Icon name={icon} size={13} className="shrink-0 text-ink-4" />
+      <span className="min-w-0 break-words">{children}</span>
+    </p>
+  );
+}
+
+/**
+ * The form stores these as "A, B — free-text note". The items become chips;
+ * the note keeps its own line, because it is a sentence, not a tag.
+ */
+function ChipList({
+  title,
+  text,
+  extra,
+  tone,
+}: {
+  title: string;
+  text: string;
+  extra?: string;
+  tone: string;
+}) {
+  const [list = "", note] = text.split(" — ");
+  const items = list.split(", ").map((t) => t.trim()).filter(Boolean);
+  if (extra) {
+    // "Grab booth" and "Booth at entrance" are one chip, not two.
+    const booth = items.findIndex((i) => /booth/i.test(i));
+    if (booth === -1) items.push(extra);
+    else items[booth] = extra;
+  }
+
+  return (
+    <div className="p-3.5">
+      <p className="text-[11px] font-medium uppercase tracking-wide text-ink-4">
+        {title}
+      </p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {items.map((item) => (
+          <span
+            key={item}
+            className={cn("rounded-full border px-2.5 py-1 text-[12px]", tone)}
+          >
+            {item}
+          </span>
+        ))}
+      </div>
+      {note && <p className="mt-2 text-[12.5px] leading-snug text-ink-2">{note}</p>}
+    </div>
+  );
 }

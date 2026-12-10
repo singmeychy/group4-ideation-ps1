@@ -1,5 +1,6 @@
 import type { Cadence, PartnerKind, Proposal, ReviewTrack } from "../types/proposal";
 import type { IconName } from "../components/Icon";
+import type { ScoringConfig } from "./scoring";
 
 /* ------------------------------------------------------------ Partner kind
  * Grab does not only sponsor event organisers. A KOL wedding or a shop
@@ -68,13 +69,13 @@ export const TRACKS: Record<ReviewTrack, TrackView> = {
     label: "Fast track",
     tone: "brand",
     sla: "Decide today",
-    note: "Small in-kind ask, clear fit — approve without a meeting.",
+    note: "Small in-kind ask — decide without booking a meeting.",
   },
   standard: {
     label: "Standard",
     tone: "info",
     sla: "2 weeks",
-    note: "Worth a round of negotiation before deciding.",
+    note: "Mid-sized ask — usually worth one round of negotiation.",
   },
   strategic: {
     label: "Strategic",
@@ -84,9 +85,12 @@ export const TRACKS: Record<ReviewTrack, TrackView> = {
   },
 };
 
-export function reviewTrack(p: Proposal): ReviewTrack {
-  if (p.codesNeeded >= 500 || p.audienceSize >= 2000) return "strategic";
-  if (p.codesNeeded <= 150 && p.audienceSize <= 600) return "fast";
+/** Which lane a proposal falls in, against the admin's current thresholds. */
+export function reviewTrack(p: Proposal, cfg: ScoringConfig): ReviewTrack {
+  if (p.codesNeeded >= cfg.strategicMinCodes || p.audienceSize >= cfg.strategicMinAudience)
+    return "strategic";
+  if (p.codesNeeded <= cfg.fastMaxCodes && p.audienceSize <= cfg.fastMaxAudience)
+    return "fast";
   return "standard";
 }
 

@@ -47,6 +47,8 @@ export interface Promo {
   discount: string;
   quantity: number;
   redeemed: number;
+  /** When the partnership team issued the codes. */
+  issuedAt?: number;
 }
 
 export interface Proposal {
@@ -75,6 +77,6 @@ export interface Proposal {
   /** Milliseconds since epoch — drives "waiting N days" in the queue. */
   submittedAt: number;
   isMine?: boolean;       // true = submitted by the organizer in this demo
-  promo?: Promo;          // set when the organizer claims codes
+  promo?: Promo;          // set when the partnership team issues codes
   scores?: Scores;
 }

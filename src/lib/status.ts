@@ -17,8 +17,8 @@ export const staffStatus: Record<ProposalStatus, StatusView> = {
   pending_approval: { label: "In review · Grab approval", tone: "info" },
   approved: { label: "In review · Agreement", tone: "info" },
   agreement_sent: { label: "In review · Agreement", tone: "info" },
-  signed: { label: "Signed", tone: "brand" },
-  declined: { label: "Declined", tone: "muted" },
+  signed: { label: "Approved", tone: "brand" },
+  declined: { label: "Declined", tone: "danger" },
 };
 
 /**
@@ -35,26 +35,21 @@ export const organizerStatus: Record<ProposalStatus, StatusView> = {
   approved: { label: "Grab is finalising", tone: "info" },
   agreement_sent: { label: "Ready to sign", tone: "warn" },
   signed: { label: "Signed", tone: "brand" },
-  declined: { label: "Not selected", tone: "muted" },
+  declined: { label: "Declined", tone: "danger" },
 };
 
 /**
- * The queue's three-way status: New until someone opens it, Closed once it
- * is signed or declined, and In review for everything in between.
+ * Where a proposal sits in the queue: New until someone opens it, Approved
+ * once signed, Declined if turned down, and In review for everything between.
  */
-export type QueueStage = "new" | "review" | "closed";
+export type QueueStage = "new" | "review" | "approved" | "declined";
 
 export function queueStage(s: ProposalStatus): QueueStage {
   if (s === "submitted") return "new";
-  if (s === "signed" || s === "declined") return "closed";
+  if (s === "signed") return "approved";
+  if (s === "declined") return "declined";
   return "review";
 }
-
-export const QUEUE_STAGES: Record<QueueStage, StatusView> = {
-  new: { label: "New", tone: "warn" },
-  review: { label: "In review", tone: "info" },
-  closed: { label: "Closed", tone: "muted" },
-};
 
 /** Waiting on the partnership team to review and make an offer. */
 export const REVIEW_QUEUE: ProposalStatus[] = ["submitted", "in_review", "organizer_countered"];
@@ -112,6 +107,6 @@ export function organizerProgress(status: ProposalStatus): StageProgress {
     case "signed":
       return { reached: 6, caption: "Signed — you're partners", action: false, closed: false };
     case "declined":
-      return { reached: 2, caption: "Not selected this time", action: false, closed: true };
+      return { reached: 2, caption: "Declined", action: false, closed: true };
   }
 }

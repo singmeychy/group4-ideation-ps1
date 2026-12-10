@@ -4,7 +4,7 @@ import { useProposals } from "../context/proposalStore";
 import type { Proposal } from "../types/proposal";
 import { formatDates, formatDay } from "../lib/dates";
 import { organizerProgress, organizerStatus, reachedAt } from "../lib/status";
-import { CADENCES, organizerDisplay, proposalRef } from "../lib/partner";
+import { organizerDisplay, proposalRef } from "../lib/partner";
 import Icon, { type IconName } from "./Icon";
 import { Badge, Button, Card, Collapsible, SectionTitle } from "./ui";
 import { inputClass } from "../lib/styles";
@@ -58,18 +58,7 @@ export default function OrganizerProposal({ proposalId, onBack, onOpenChat }: Pr
         <Timeline progress={progress} />
       </Card>
 
-      <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-5">
-          <StagePanel proposal={p} onOpenChat={onOpenChat} />
-        </div>
-
-        <aside className="min-w-0 space-y-5">
-          <Submitted proposal={p} />
-          <Button block variant="secondary" icon="chat" onClick={onOpenChat}>
-            Message Grab
-          </Button>
-        </aside>
-      </div>
+      <StagePanel proposal={p} onOpenChat={onOpenChat} />
     </div>
   );
 }
@@ -122,8 +111,7 @@ function StagePanel({ proposal: p, onOpenChat }: { proposal: Proposal; onOpenCha
     case "declined":
       return (
         <Note icon="info" tone="muted">
-          Not selected this time. Thank you for thinking of Grab — you can submit another event any
-          time.
+          Declined. You can submit another event any time.
         </Note>
       );
     default:
@@ -325,89 +313,3 @@ function SignPanel({ proposal: p }: { proposal: Proposal }) {
   );
 }
 
-/* ---------------------------------------------------------------- Submitted */
-
-function Submitted({ proposal: p }: { proposal: Proposal }) {
-  return (
-    <section>
-      <SectionTitle>What you submitted</SectionTitle>
-      <Card className="divide-y divide-line overflow-hidden">
-        <div className="grid grid-cols-2 divide-x divide-line">
-          <Stat icon="users" value={p.audienceSize.toLocaleString()} label="Guests expected" />
-          <Stat icon="car" value={p.service === "ride" || !p.service ? "Ride" : p.service} label="Grab service" />
-        </div>
-        <div className="space-y-2 p-3.5">
-          <Fact icon="location">{p.location}</Fact>
-          <Fact icon="calendar">Runs {CADENCES[p.cadence].label.toLowerCase()}</Fact>
-          <Fact icon="file">{p.attachment.name}</Fact>
-        </div>
-        <ChipList title="You asked Grab for" text={p.keyAsk} tone="bg-brand-soft text-brand-dark border-brand-line" />
-        <ChipList
-          title="You offer in return"
-          text={p.inReturn}
-          extra={p.boothSpot ? `Booth at ${p.boothSpot.toLowerCase()}` : undefined}
-          tone="bg-canvas text-ink-2 border-line"
-        />
-      </Card>
-    </section>
-  );
-}
-
-function Stat({ icon, value, label }: { icon: IconName; value: string; label: string }) {
-  return (
-    <div className="p-3.5">
-      <p className="tnum text-xl font-medium leading-none text-ink">{value}</p>
-      <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-ink-3">
-        <Icon name={icon} size={12} />
-        {label}
-      </p>
-    </div>
-  );
-}
-
-function Fact({ icon, children }: { icon: IconName; children: ReactNode }) {
-  return (
-    <p className="flex items-center gap-2 text-[13px] text-ink-2">
-      <Icon name={icon} size={13} className="shrink-0 text-ink-4" />
-      <span className="min-w-0 break-words">{children}</span>
-    </p>
-  );
-}
-
-/**
- * The form stores these as "A, B — free-text note". The items become chips;
- * the note keeps its own line, because it is a sentence, not a tag.
- */
-function ChipList({
-  title,
-  text,
-  extra,
-  tone,
-}: {
-  title: string;
-  text: string;
-  extra?: string;
-  tone: string;
-}) {
-  const [list = "", note] = text.split(" — ");
-  const items = list.split(", ").map((t) => t.trim()).filter(Boolean);
-  if (extra) {
-    const booth = items.findIndex((i) => /booth/i.test(i));
-    if (booth === -1) items.push(extra);
-    else items[booth] = extra;
-  }
-
-  return (
-    <div className="p-3.5">
-      <p className="text-[11px] font-medium text-ink-4">{title}</p>
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {items.map((item) => (
-          <span key={item} className={cn("rounded-full border px-2.5 py-1 text-[12px]", tone)}>
-            {item}
-          </span>
-        ))}
-      </div>
-      {note && <p className="mt-2 text-[13px] leading-snug text-ink-2">{note}</p>}
-    </div>
-  );
-}

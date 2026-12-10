@@ -10,8 +10,8 @@ import { PARTNER_KINDS, proposalRef } from "../lib/partner";
 import { discountById, usd } from "../lib/promo";
 import { formatDates, formatDay } from "../lib/dates";
 import Icon from "./Icon";
-import { Button, Card, Collapsible } from "./ui";
-import { OrganizerCheckCard, ReadingCard } from "./AiReview";
+import { Button, Card } from "./ui";
+import { ReadingCard } from "./AiReview";
 import { DraftCard } from "./OfferEditor";
 import type { StaffSection } from "./StaffNav";
 import { cn } from "../lib/cn";
@@ -42,10 +42,8 @@ export default function ProposalDetail({
   /** Called after an offer is sent or the proposal declined. */
   onDecided?: (outcome: "sent" | "declined") => void;
 }) {
-  const { dispatch, messages, scoring, pastDeals } = useProposals();
+  const { dispatch, scoring, pastDeals } = useProposals();
   const body = useRef<HTMLDivElement>(null);
-  const thread = messages.filter((m) => m.proposalId === proposal.id);
-  const last = thread[thread.length - 1];
 
   // A proposal arrives unread; the pause stands in for the AI reading it.
   // Everything the organizer typed is shown at once — only the AI waits.
@@ -157,23 +155,20 @@ export default function ProposalDetail({
           <div className="rounded-xl border border-line bg-surface p-3.5 shadow-soft">
             <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-4">
               <Icon name="wallet" size={13} />
-              Grab puts in
+              Key ask
             </p>
             <p className="tnum mt-1 text-xl font-medium text-ink">
               {(proposal.offer && !reviewing ? proposal.offer.scheme.codes : terms.scheme.codes).toLocaleString()}{" "}
               codes
             </p>
-            <p className="mt-0.5 text-[12px] text-ink-3">
-              ≈ {usd(proposal.offer && !reviewing ? schemeCost(proposal.offer.scheme) : cost)} expected
-              cost ·{" "}
-              {discountById(
-                (proposal.offer && !reviewing ? proposal.offer.scheme : terms.scheme).discountId
-              ).label}
-            </p>
-            <p className="mt-2 text-[12px] leading-snug text-ink-2">
-              <span className="text-ink-4">They asked for: </span>
-              {proposal.keyAsk}
-            </p>
+            <Bullets
+              items={[
+                `≈ ${usd(proposal.offer && !reviewing ? schemeCost(proposal.offer.scheme) : cost)} expected cost`,
+                discountById((proposal.offer && !reviewing ? proposal.offer.scheme : terms.scheme).discountId)
+                  .label,
+                ...splitList(proposal.keyAsk),
+              ]}
+            />
           </div>
           <div className="rounded-xl border border-brand-line bg-brand-soft p-3.5">
             <p className="flex items-center gap-1.5 text-[11px] font-medium text-brand-dark">
@@ -183,13 +178,13 @@ export default function ProposalDetail({
             <p className="tnum mt-1 text-xl font-medium text-ink">
               {proposal.audienceSize.toLocaleString()} guests
             </p>
-            <p className="mt-0.5 text-[12px] text-ink-2">
-              {proposal.audienceType || PARTNER_KINDS[proposal.partnerKind].label.toLowerCase()}
-              {proposal.boothSpot && ` · booth at ${proposal.boothSpot.toLowerCase()}`}
-            </p>
-            <p className="mt-2 text-[12px] leading-snug text-ink-2">
-              {proposal.inReturn || "Nothing offered yet"}
-            </p>
+            <Bullets
+              items={[
+                ...splitList(proposal.audienceType || PARTNER_KINDS[proposal.partnerKind].label),
+                ...(proposal.boothSpot ? [`Booth at ${proposal.boothSpot.toLowerCase()}`] : []),
+                ...(splitList(proposal.inReturn).length ? splitList(proposal.inReturn) : ["Nothing offered yet"]),
+              ]}
+            />
           </div>
         </div>
 
@@ -255,7 +250,6 @@ export default function ProposalDetail({
               action={proposal.offer && !reviewing ? "View offer" : "Build offer"}
               onOpen={onOpenCalculator}
             />
-            <OrganizerCheckCard proposal={proposal} />
           </>
         )}
 
@@ -271,30 +265,6 @@ export default function ProposalDetail({
             />
           </>
         )}
-
-        <Collapsible
-          title="Conversation"
-          hint={thread.length ? `${thread.length}` : "none yet"}
-          icon="chat"
-          defaultOpen={proposal.status === "organizer_countered"}
-        >
-          <button onClick={onOpenChat} className="flex w-full items-center gap-3 text-left">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-dark">
-              <Icon name="chat" size={19} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-medium text-ink">
-                {thread.length ? "Open in Messages" : "Message the organizer"}
-              </span>
-              <span className="block truncate text-[12px] text-ink-3">
-                {last
-                  ? `${last.from === "staff" ? "You: " : ""}${last.text}`
-                  : `Start a thread with ${proposal.contactEmail}`}
-              </span>
-            </span>
-            <Icon name="arrow-right" size={17} className="shrink-0 text-ink-4" />
-          </button>
-        </Collapsible>
       </div>
 
       {/* f: the decision stays put, however far the body is scrolled. */}
@@ -466,4 +436,25 @@ function formatShort(time: number): string {
   const d = new Date(time);
   const sameYear = d.getFullYear() === new Date().getFullYear();
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+/** "a, b, c" as separate items, blanks dropped. */
+const splitList = (text?: string) =>
+  (text ?? "")
+    .split(/,|\n|—/)
+    .map((s) => s.replace(/^[\s•\-*]+/, "").trim())
+    .filter(Boolean);
+
+/** The trade cards' details, one point per line. */
+function Bullets({ items }: { items: string[] }) {
+  return (
+    <ul className="mt-1.5 space-y-0.5 text-[12px] leading-snug text-ink-2">
+      {items.map((item, i) => (
+        <li key={i} className="flex gap-1.5">
+          <span aria-hidden className="text-ink-4">•</span>
+          <span className="min-w-0">{item.charAt(0).toUpperCase() + item.slice(1)}</span>
+        </li>
+      ))}
+    </ul>
+  );
 }

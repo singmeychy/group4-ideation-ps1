@@ -40,6 +40,18 @@ export type Cadence = "first" | "yearly" | "quarterly" | "monthly";
 /** Which Grab service the promo is for. Only rides are offered today. */
 export type GrabService = "ride" | "food" | "mart";
 
+/** The sponsorship package the organizer is asking Grab to take. */
+export type SponsorTier = "in_kind" | "bronze" | "silver" | "gold" | "platinum" | "diamond";
+
+export const SPONSOR_TIERS: { id: SponsorTier; label: string }[] = [
+  { id: "in_kind", label: "In-kind" },
+  { id: "bronze", label: "Bronze" },
+  { id: "silver", label: "Silver" },
+  { id: "gold", label: "Gold" },
+  { id: "platinum", label: "Platinum" },
+  { id: "diamond", label: "Diamond" },
+];
+
 export interface Scores {
   audienceFit: number;    // 0-100
   ridePotential: number;
@@ -154,6 +166,8 @@ export interface Proposal {
   boothSpot?: string;
   cadence: Cadence;
   service?: GrabService;
+  /** Sponsorship type the organizer picked, if any. */
+  sponsorTier?: SponsorTier;
   attachment: Attachment;
   /** When someone on the team opened the deck — blank means nobody has. */
   deckReadAt?: number;

@@ -4,6 +4,7 @@ import { DISCOUNTS, discountById, usd } from "../lib/promo";
 import { codesFor, maxCodes, schemeCost } from "../lib/scheme";
 import type { ValueEstimate } from "../lib/valuation";
 import Icon from "./Icon";
+import { PanelHead } from "./AiReview";
 import { AiLabel, Button, Card, FieldLabel } from "./ui";
 import { inputClass } from "../lib/styles";
 import { cn } from "../lib/cn";
@@ -62,23 +63,23 @@ export function OfferEditor({
   const gap = terms.value > 0 ? Math.abs(cost - terms.value) / terms.value : 0;
 
   return (
-    <Card className="p-3.5">
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Icon name="ticket" size={15} className="shrink-0 text-ink-4" />
-        <div className="min-w-0">
-          <h4 className="text-[13px] font-medium text-ink">Suggested offer</h4>
-          <p className="text-[12px] text-ink-3">From the budget and past use rates</p>
-        </div>
-        <button
-          onClick={onReset}
-          className="ml-auto inline-flex items-center gap-1 text-[12px] font-medium text-brand-dark hover:underline"
-        >
-          <Icon name="refresh" size={12} />
-          Reset
-        </button>
-      </div>
+    <Card className="p-5">
+      <PanelHead
+        icon="ticket"
+        title="Suggested offer"
+        subtitle="From the budget and past use rates"
+        right={
+          <button
+            onClick={onReset}
+            className="inline-flex items-center gap-1 text-[12px] font-medium text-brand-dark hover:underline"
+          >
+            <Icon name="refresh" size={12} />
+            Reset
+          </button>
+        }
+      />
 
-      <p className="mb-2 text-[11px] font-medium text-ink-3">
+      <p className="mb-2 text-[12px] font-medium text-ink-3">
         Promo scheme
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -164,7 +165,7 @@ export function OfferEditor({
       </div>
 
       {/* The numbers the scheme was sized on, said once. */}
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-canvas px-3 py-2.5 text-[12px]">
+      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-canvas px-3.5 py-3 text-[13px]">
         <span className="tnum text-ink-3">
           <span className="font-medium text-ink">≈ {usd(cost)}</span> expected cost ·{" "}
           <span className="font-medium text-ink">~{Math.round(s.useRate * 100)}%</span> of codes used ·{" "}
@@ -178,10 +179,10 @@ export function OfferEditor({
         )}
       </div>
 
-      <p className="mb-2 mt-4 text-[11px] font-medium text-ink-3">
+      <p className="mb-2 mt-5 text-[12px] font-medium text-ink-3">
         Grab asks back
       </p>
-      <div className="grid gap-1.5 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         {asks.map((a) => {
           const on = terms.asks.includes(a.id);
           return (

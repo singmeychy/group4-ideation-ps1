@@ -8,7 +8,6 @@ export type StaffSection =
   | "agreements"
   | "messages"
   | "calculator"
-  | "budget"
   | "model";
 
 const items: { id: StaffSection; label: string; icon: IconName }[] = [
@@ -18,7 +17,6 @@ const items: { id: StaffSection; label: string; icon: IconName }[] = [
   { id: "agreements", label: "Agreements", icon: "file" },
   { id: "messages", label: "Messages", icon: "chat" },
   { id: "calculator", label: "Offers", icon: "calculator" },
-  { id: "budget", label: "Budget", icon: "wallet" },
   { id: "model", label: "Value model", icon: "chart" },
 ];
 

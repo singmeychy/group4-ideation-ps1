@@ -1,3 +1,4 @@
+import { useState } from "react";
 import ChatThread from "./ChatThread";
 import Icon from "./Icon";
 import { Avatar, Badge, Card, SectionTitle } from "./ui";
@@ -23,7 +24,17 @@ interface Props {
 
 export default function StaffMessages({ threadId, onSelect }: Props) {
   const threads = useThreads();
-  const { proposals } = useProposals();
+  const { proposals, messages } = useProposals();
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  // Matches the event, the organizer's email, or anything said in the thread.
+  const shown = q
+    ? threads.filter(
+        (t) =>
+          `${t.title} ${t.subtitle}`.toLowerCase().includes(q) ||
+          messages.some((m) => m.proposalId === t.id && m.text.toLowerCase().includes(q))
+      )
+    : threads;
   const selected = threads.find((t) => t.id === threadId) ?? null;
   // The general inbox has no proposal behind it, so it has nothing to ask for.
   const proposal = proposals.find((p) => p.id === threadId) ?? null;
@@ -37,9 +48,25 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
       <div className="grid min-w-0 gap-5 xl:grid-cols-[320px_minmax(0,1fr)]">
         {/* Conversation list */}
         <div className={cn("min-w-0", threadId && "hidden xl:block")}>
-          <SectionTitle hint={`${threads.length} threads`}>Inbox</SectionTitle>
+          <SectionTitle>Inbox</SectionTitle>
+          <label className="relative mb-3 block">
+            <Icon
+              name="search"
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-4"
+            />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search messages"
+              className="w-full rounded-xl border border-line bg-surface py-2 pl-9 pr-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-brand"
+            />
+          </label>
           <Card className="divide-y divide-line overflow-hidden">
-            {threads.map((t) => {
+            {shown.length === 0 && (
+              <p className="p-6 text-center text-[13px] text-ink-3">No messages match</p>
+            )}
+            {shown.map((t) => {
               const active = t.id === threadId;
               const general = t.id === GENERAL_THREAD;
               return (

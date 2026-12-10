@@ -1,13 +1,15 @@
 import { useProposals } from "../context/proposalStore";
 import type { Proposal } from "../types/proposal";
 import { meritValue } from "../lib/valuation";
-import { inReview, isCommitted, queueStage, reachedAt, staffStatus } from "../lib/status";
-import { PARTNER_KINDS, daysWaiting } from "../lib/partner";
+import { inReview, queueStage, staffStatus } from "../lib/status";
+import { PARTNER_KINDS } from "../lib/partner";
+import { countdown, daysUntil, eventOver } from "../lib/dates";
 import { usd } from "../lib/promo";
 import Icon, { type IconName } from "./Icon";
 import { Badge, Card, Meter, SectionTitle } from "./ui";
 import type { StaffSection } from "./StaffNav";
 import { cn } from "../lib/cn";
+import { BudgetSummary } from "./StaffBudget";
 
 interface Props {
   onOpenProposal: (id: string) => void;
@@ -17,7 +19,7 @@ interface Props {
 type Match = (p: Proposal) => boolean;
 const is = (...statuses: Proposal["status"][]): Match => (p) => statuses.includes(p.status);
 
-/** The pipeline under the same three statuses as the Proposals list. */
+/** The pipeline under the same statuses as the Proposals list. */
 const PIPELINE: { label: string; match: Match; steps: { label: string; match: Match }[] }[] = [
   { label: "New", match: is("submitted"), steps: [] },
   {
@@ -30,22 +32,9 @@ const PIPELINE: { label: string; match: Match; steps: { label: string; match: Ma
       { label: "Agreement", match: is("approved", "agreement_sent") },
     ],
   },
-  {
-    label: "Closed",
-    match: (p) => queueStage(p.status) === "closed",
-    steps: [
-      { label: "Signed", match: is("signed") },
-      { label: "Declined", match: is("declined") },
-    ],
-  },
+  { label: "Approved", match: (p) => queueStage(p.status) === "approved", steps: [] },
+  { label: "Declined", match: (p) => queueStage(p.status) === "declined", steps: [] },
 ];
-
-const thisMonth = (time?: number) => {
-  if (!time) return false;
-  const d = new Date(time);
-  const n = new Date();
-  return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth();
-};
 
 export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) {
   const { proposals, pastDeals, scoring } = useProposals();
@@ -58,16 +47,6 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
   const agreements = proposals.filter(
     (p) => p.status === "approved" || p.status === "agreement_sent"
   );
-
-  const signed = proposals.filter((p) => p.status === "signed" && reachedAt(p, "signed"));
-  const avgDays = signed.length
-    ? signed.reduce((n, p) => n + (reachedAt(p, "signed")! - p.submittedAt) / 86_400_000, 0) /
-      signed.length
-    : null;
-
-  const committed = proposals
-    .filter((p) => isCommitted(p.status) && thisMonth(reachedAt(p, "approved")))
-    .reduce((n, p) => n + (p.offer?.value ?? 0), 0);
 
   const stats: {
     icon: IconName;
@@ -99,21 +78,12 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
       value: String(agreements.length),
       go: "agreements",
     },
-    {
-      icon: "clock",
-      label: "Submission → signed",
-      value: avgDays === null ? "—" : `${Math.round(avgDays)}d`,
-    },
-    {
-      icon: "wallet",
-      label: "Committed this month",
-      value: usd(committed),
-      go: "budget",
-    },
   ];
 
-  // Longest-waiting first: the order nobody should be left at the bottom of.
-  const queue = [...review].sort((a, b) => a.submittedAt - b.submittedAt);
+  // Soonest event first: the ones that run out of time come to the top.
+  const soon = (p: Proposal) =>
+    eventOver(p.date, p.endDate) ? 1e6 - daysUntil(p.date) : daysUntil(p.date);
+  const queue = [...review].sort((a, b) => soon(a) - soon(b));
 
   return (
     <div className="space-y-5">
@@ -121,7 +91,7 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
         <h2 className="text-xl font-medium text-ink">Overview</h2>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {stats.map((s) => {
           const inner = (
             <>
@@ -148,9 +118,14 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
         })}
       </div>
 
+      <section>
+        <SectionTitle>Budget this month</SectionTitle>
+        <BudgetSummary />
+      </section>
+
       <div className="grid min-w-0 gap-5 lg:grid-cols-2">
         <section>
-          <SectionTitle hint={`${proposals.length} total`}>Pipeline</SectionTitle>
+          <SectionTitle>Summary</SectionTitle>
           <Card className="divide-y divide-line">
             {PIPELINE.map((group) => {
               const n = proposals.filter(group.match).length;
@@ -181,7 +156,7 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
         </section>
 
         <section>
-          <SectionTitle hint={`${queue.length} waiting · longest first`}>Review queue</SectionTitle>
+          <SectionTitle>Review queue</SectionTitle>
           {queue.length === 0 ? (
             <Card className="p-6 text-center">
               <Icon name="check-circle" size={22} className="mx-auto text-brand" />
@@ -190,7 +165,7 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
           ) : (
             <Card className="divide-y divide-line">
               {queue.map((p) => {
-                const waiting = daysWaiting(p);
+                const when = countdown(p.date, p.endDate);
                 const est = p.scores ? meritValue(p, pastDeals, scoring) : null;
                 return (
                   <button
@@ -207,16 +182,14 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
                         {PARTNER_KINDS[p.partnerKind].short} · {p.audienceSize.toLocaleString()} guests
                       </span>
                     </span>
-                    {p.status !== "submitted" && (
-                      <Badge tone={staffStatus[p.status].tone}>{staffStatus[p.status].label}</Badge>
-                    )}
+                    <Badge tone={staffStatus[p.status].tone}>{staffStatus[p.status].label}</Badge>
                     <span
                       className={cn(
-                        "shrink-0 whitespace-nowrap text-[12px]",
-                        waiting >= 7 ? "font-medium text-warn" : "text-ink-4"
+                        "tnum w-[76px] shrink-0 whitespace-nowrap text-right text-[12px] font-medium",
+                        when.tone === "soon" ? "text-warn" : when.tone === "past" ? "text-ink-4" : "text-ink-2"
                       )}
                     >
-                      {waiting}d
+                      {when.label}
                     </span>
                     <Icon name="arrow-right" size={16} className="shrink-0 text-ink-4" />
                   </button>

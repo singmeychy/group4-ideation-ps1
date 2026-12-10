@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useProposals } from "../context/proposalStore";
-import type { GrabService, PartnerKind, Proposal } from "../types/proposal";
+import { SPONSOR_TIERS, type PartnerKind, type Proposal, type SponsorTier } from "../types/proposal";
 import { BOOTH_SPOTS, PARTNER_KINDS, VISIBILITY_LABELS, suggestedCodes } from "../lib/partner";
 import Icon, { type IconName } from "../components/Icon";
 import { AiLabel, Button, Meter } from "../components/ui";
@@ -47,12 +47,6 @@ const visibilityOptions: Option[] = Object.entries(VISIBILITY_LABELS).map(([id, 
 
 const boothOptions: Option[] = Object.keys(BOOTH_SPOTS).map((id) => ({ id, label: id }));
 
-const serviceOptions: { id: GrabService; label: string; icon: IconName; live: boolean }[] = [
-  { id: "ride", label: "Ride", icon: "car", live: true },
-  { id: "food", label: "Food", icon: "bowl", live: false },
-  { id: "mart", label: "Mart", icon: "store", live: false },
-];
-
 const STEPS = ["Upload", "Your event", "What you need", "What Grab gets"];
 
 /** The signed-in organizer — their email comes from the account. */
@@ -72,7 +66,7 @@ const SAMPLE = {
   location: "Phnom Penh, Royal University Hall",
   audienceType: "University students, Young professionals",
   askIds: ["prizes", "pickup"],
-  note: "",
+  note: "• Codes for guests travelling to the fair\n• A pickup point at the main gate",
   visibility: ["booth", "logo", "banner", "announcement"],
   boothSpot: "", // the deck offers a booth but not where
   offerNote: "First call on our autumn fair",
@@ -106,7 +100,7 @@ export default function OrganizerForm({ onSubmitted }: Props) {
   const [audienceType, setAudienceType] = useState("");
   const [askIds, setAskIds] = useState<string[]>([]);
   const [note, setNote] = useState("");
-  const [service, setService] = useState<GrabService>("ride");
+  const [tier, setTier] = useState<SponsorTier | undefined>();
   const [offerNote, setOfferNote] = useState("");
   const [visibility, setVisibility] = useState<string[]>([]);
   const [boothSpot, setBoothSpot] = useState("");
@@ -165,7 +159,7 @@ export default function OrganizerForm({ onSubmitted }: Props) {
   const stepDone = [
     file !== null && !reading,
     values.kind && values.eventName && values.date && values.sizeId && values.location,
-    true, // everything left on this step is optional
+    note.trim().length > 0,
     values.visibility && values.boothSpot && /\S+@\S+\.\S+/.test(email),
   ];
 
@@ -199,7 +193,8 @@ export default function OrganizerForm({ onSubmitted }: Props) {
       boothSpot: wantsBooth ? boothSpot : undefined,
       // Not asked — assumed from the event kind, confirmed in the chat.
       cadence: PARTNER_KINDS[(kind || "other") as PartnerKind].cadence,
-      service,
+      service: "ride",
+      sponsorTier: tier,
       attachment: { name: file.name, size: file.size, url: URL.createObjectURL(file) },
       status: "submitted",
       history: [{ status: "submitted", at: now }],
@@ -350,28 +345,24 @@ export default function OrganizerForm({ onSubmitted }: Props) {
           title="What do you need from Grab?"
         >
           <div>
-            <p className="text-[12px] font-medium text-ink-2">Grab service</p>
+            <p className="text-[12px] font-medium text-ink-2">Type of sponsorship</p>
             <div className="mt-1.5 grid grid-cols-3 gap-2">
-              {serviceOptions.map((o) => {
-                const on = service === o.id;
+              {SPONSOR_TIERS.map((o) => {
+                const on = tier === o.id;
                 return (
                   <button
                     key={o.id}
                     type="button"
-                    disabled={!o.live}
                     aria-pressed={on}
-                    onClick={() => setService(o.id)}
+                    onClick={() => setTier(on ? undefined : o.id)}
                     className={cn(
-                      "flex flex-col items-center gap-1 rounded-xl border px-2 py-2.5 text-[13px] transition-colors",
+                      "rounded-xl border px-2 py-2.5 text-[13px] transition-colors",
                       on
                         ? "border-brand bg-brand-soft font-medium text-brand-dark"
-                        : "border-line bg-surface text-ink-2",
-                      !o.live && "cursor-not-allowed bg-canvas text-ink-4"
+                        : "border-line bg-surface text-ink-2 hover:border-ink-4"
                     )}
                   >
-                    <Icon name={o.icon} size={18} />
                     {o.label}
-                    {!o.live && <span className="text-[11px] font-medium">Coming later</span>}
                   </button>
                 );
               })}
@@ -384,12 +375,12 @@ export default function OrganizerForm({ onSubmitted }: Props) {
             selected={askIds}
             onToggle={(id) => setAskIds(toggle(askIds, id))}
           />
-          <Field
-            label="Add a note"
-            optional
+          <TextArea
+            label="Details"
+            required
             value={note}
             onChange={setNote}
-            placeholder="Anything else you need?"
+            placeholder={"• How guests will use the codes\n• Where pickups happen\n• Anything else you need"}
           />
         </StepCard>
       )}
@@ -479,7 +470,7 @@ function StepCard({
 }) {
   return (
     <section className="animate-rise space-y-3.5 rounded-card border border-line bg-surface p-4 shadow-soft">
-      <div className="flex items-start gap-2.5">
+      <div className="flex items-center gap-2.5">
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-brand">
           <Icon name={icon} size={18} />
         </div>
@@ -909,6 +900,7 @@ function TextArea({
   onChange,
   placeholder,
   optional,
+  required,
   help,
 }: {
   label: string;
@@ -916,12 +908,14 @@ function TextArea({
   onChange: (value: string) => void;
   placeholder?: string;
   optional?: boolean;
+  required?: boolean;
   help?: string;
 }) {
   return (
     <label className="block">
       <span className="text-[12px] font-medium text-ink-2">
         {label}
+        {required && <span className="ml-0.5 text-danger">*</span>}
         {optional && <span className="ml-1.5 font-normal text-ink-4">optional</span>}
       </span>
       <textarea

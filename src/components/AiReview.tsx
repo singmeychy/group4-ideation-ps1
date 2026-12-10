@@ -1,12 +1,10 @@
 import { useState } from "react";
-import type { Proposal } from "../types/proposal";
-import { organizerChecks, type CheckStatus } from "../lib/review";
 import type { Sign, ValueEstimate } from "../lib/valuation";
 import { PARTNER_KINDS, SEGMENT_LABELS } from "../lib/partner";
 import { dealUseRate } from "../data/pastDeals";
 import { usd } from "../lib/promo";
 import Icon, { type IconName } from "./Icon";
-import { AiLabel, Card } from "./ui";
+import { Card } from "./ui";
 import { cn } from "../lib/cn";
 
 /**
@@ -33,6 +31,33 @@ function CardHead({
   );
 }
 
+/**
+ * The header shared by the Offer builder's two panels, so they read as a
+ * pair: icon, title, one line under it, and an optional action on the right.
+ */
+export function PanelHead({
+  icon,
+  title,
+  subtitle,
+  right,
+}: {
+  icon: IconName;
+  title: string;
+  subtitle: string;
+  right?: React.ReactNode;
+}) {
+  return (
+    <div className="mb-4 flex items-start gap-2.5">
+      <Icon name={icon} size={16} className="mt-0.5 shrink-0 text-ink-4" />
+      <div className="min-w-0 flex-1">
+        <h4 className="text-[15px] font-medium leading-snug text-ink">{title}</h4>
+        <p className="text-[12px] text-ink-3">{subtitle}</p>
+      </div>
+      {right}
+    </div>
+  );
+}
+
 /** Stands in for the AI cards while the proposal is being read. */
 export function ReadingCard() {
   return (
@@ -50,46 +75,6 @@ export function ReadingCard() {
   );
 }
 
-/* --------------------------------------------------------- Organizer check */
-
-const CHECK_VIEW: Record<CheckStatus, { icon: IconName; label: string; tone: string }> = {
-  found: { icon: "check-circle", label: "Found", tone: "text-brand-dark" },
-  unclear: { icon: "info", label: "Check", tone: "text-warn" },
-  "not-found": { icon: "x", label: "Not found", tone: "text-ink-4" },
-};
-
-export function OrganizerCheckCard({ proposal }: { proposal: Proposal }) {
-  const checks = organizerChecks(proposal);
-  return (
-    <Card className="p-3.5">
-      <CardHead icon="shield" title="Organizer check" right={<AiLabel />} />
-      <ul className="divide-y divide-line">
-        {checks.map((c) => {
-          const view = CHECK_VIEW[c.status];
-          return (
-            <li key={c.label} className="flex items-start gap-2.5 py-2 first:pt-0 last:pb-0">
-              <Icon name={view.icon} size={16} className={cn("mt-px shrink-0", view.tone)} />
-              <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
-                  <span className="font-medium text-ink">{c.label}</span>
-                  <span className={cn("text-[11px] font-medium", view.tone)}>{view.label}</span>
-                </p>
-                <span
-                  title="Mock source — not a real link"
-                  className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate text-[11px] text-info underline decoration-dotted underline-offset-2"
-                >
-                  <Icon name="external" size={11} className="shrink-0" />
-                  <span className="truncate">{c.source}</span>
-                </span>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </Card>
-  );
-}
-
 /* ---------------------------------------------------------- Value estimate */
 
 const SIGN_TONE: Record<Sign, string> = {
@@ -102,15 +87,11 @@ export function ValueEstimateCard({ estimate }: { estimate: ValueEstimate }) {
   const { low, mid, high } = estimate;
   const [why, setWhy] = useState(false);
   return (
-    <Card className="p-3.5">
-      <CardHead
+    <Card className="p-5">
+      <PanelHead
         icon="wallet"
         title="Suggested budget"
-        right={
-          <span className="text-[12px] text-ink-3">
-            Based on {estimate.similar.length} similar event{estimate.similar.length === 1 ? "" : "s"}
-          </span>
-        }
+        subtitle={`Based on ${estimate.similar.length} similar event${estimate.similar.length === 1 ? "" : "s"}`}
       />
 
       {/* The moment: one figure, and the range it sits in drawn as a bar. */}
@@ -129,7 +110,7 @@ export function ValueEstimateCard({ estimate }: { estimate: ValueEstimate }) {
       <button
         onClick={() => setWhy((v) => !v)}
         aria-expanded={why}
-        className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-brand-dark hover:underline"
+        className="mt-4 inline-flex items-center gap-1 text-[12px] font-medium text-brand-dark hover:underline"
       >
         Why this amount
         <Icon name="chevron-down" size={12} className={cn("transition-transform", why && "rotate-180")} />
@@ -156,8 +137,8 @@ export function ValueEstimateCard({ estimate }: { estimate: ValueEstimate }) {
       </ul>
       )}
 
-      <div className="mt-3 border-t border-line pt-3">
-        <p className="mb-1.5 text-[11px] font-medium text-ink-4">
+      <div className="mt-5 border-t border-line pt-5">
+        <p className="mb-2 text-[12px] font-medium text-ink-3">
           Similar past events
         </p>
         <ul className="space-y-1.5">

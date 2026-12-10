@@ -13,19 +13,21 @@ interface Props {
   onNew: () => void;
 }
 
-type Filter = "all" | "open" | "done";
+type Filter = "all" | "open" | "approved" | "declined";
 
 const filters: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "open", label: "In progress" },
-  { id: "done", label: "Closed" },
+  { id: "approved", label: "Approved" },
+  { id: "declined", label: "Declined" },
 ];
 
-/** Closed = signed or declined. Everything else, waiting on you or not, is in progress. */
+/** Approved = signed, Declined = turned down. Everything else is in progress. */
 function matches(p: Proposal, f: Filter): boolean {
-  const closed = p.status === "signed" || p.status === "declined";
   if (f === "all") return true;
-  return f === "done" ? closed : !closed;
+  if (f === "approved") return p.status === "signed";
+  if (f === "declined") return p.status === "declined";
+  return p.status !== "signed" && p.status !== "declined";
 }
 
 /** My proposals: each application, where it stands, and what is next. */

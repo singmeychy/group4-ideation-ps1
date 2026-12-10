@@ -105,7 +105,7 @@ export default function StaffScoring() {
       </section>
 
       <section>
-        <SectionTitle hint="share of codes used">Use rate by event kind</SectionTitle>
+        <SectionTitle>Use rate by event kind</SectionTitle>
         <Card className="space-y-2.5 p-4">
           {byKind.map((r) => (
             <div key={r.kind}>

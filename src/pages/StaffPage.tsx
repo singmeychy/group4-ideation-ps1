@@ -9,7 +9,6 @@ import StaffNav, { type StaffSection } from "../components/StaffNav";
 import StaffOverview from "../components/StaffOverview";
 import StaffApprovals from "../components/StaffApprovals";
 import StaffAgreements from "../components/StaffAgreements";
-import StaffBudget from "../components/StaffBudget";
 import StaffCalculator from "../components/StaffCalculator";
 import StaffScoring from "../components/StaffScoring";
 import StaffMessages from "../components/StaffMessages";
@@ -113,7 +112,6 @@ export default function StaffPage() {
               onOpenProposal={openProposal}
             />
           )}
-          {section === "budget" && <StaffBudget onOpenProposal={openProposal} />}
           {section === "model" && <StaffScoring />}
         </div>
       </main>
@@ -130,7 +128,8 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "new", label: "New" },
   { id: "review", label: "In review" },
-  { id: "closed", label: "Closed" },
+  { id: "approved", label: "Approved" },
+  { id: "declined", label: "Declined" },
 ];
 
 const matches = (p: Proposal, f: Filter) => f === "all" || queueStage(p.status) === f;
@@ -423,9 +422,6 @@ function QueueRow({
 
         <div className="min-w-0">
           <Badge tone={stage.tone}>{stage.label}</Badge>
-          {proposal.status === "submitted" && (
-            <p className="mt-0.5 text-[12px] text-ink-4">Not opened</p>
-          )}
         </div>
 
         <div className="min-w-0">

@@ -45,7 +45,7 @@ export default function StaffAgreements({
       ) : (
         <div className="grid min-w-0 gap-5 xl:grid-cols-[300px_minmax(0,1fr)]">
           <div className={cn("min-w-0", selected && "hidden xl:block")}>
-            <SectionTitle hint={`${list.length}`}>All agreements</SectionTitle>
+            <SectionTitle>All agreements</SectionTitle>
             <Card className="divide-y divide-line overflow-hidden">
               {list.map((p) => (
                 <button

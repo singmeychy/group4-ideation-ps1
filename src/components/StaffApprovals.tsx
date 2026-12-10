@@ -2,11 +2,7 @@ import { useState } from "react";
 import { useProposals } from "../context/proposalStore";
 import type { Proposal } from "../types/proposal";
 import { draftAgreement } from "../lib/agreement";
-import { schemeCost } from "../lib/scheme";
-import { discountById, usd } from "../lib/promo";
-import { formatDates, formatDay } from "../lib/dates";
 import { reachedAt, staffStatus } from "../lib/status";
-import { askById, organizerDisplay, proposalRef } from "../lib/partner";
 import Icon from "./Icon";
 import { Badge, Button, Card, EmptyState, SectionTitle } from "./ui";
 import { inputClass } from "../lib/styles";
@@ -34,8 +30,6 @@ export default function StaffApprovals({
     .filter((p) => p.status === "approved" || p.status === "agreement_sent")
     .sort((a, b) => (reachedAt(b, "approved") ?? 0) - (reachedAt(a, "approved") ?? 0));
 
-  const totalValue = waiting.reduce((n, p) => n + (p.offer?.value ?? 0), 0);
-  const totalCost = waiting.reduce((n, p) => n + (p.offer ? schemeCost(p.offer.scheme) : 0), 0);
 
   return (
     <div className="space-y-4">
@@ -68,15 +62,7 @@ export default function StaffApprovals({
       )}
 
       <section>
-        <SectionTitle
-          hint={
-            waiting.length
-              ? `${waiting.length} waiting · ${usd(totalValue)} value · ${usd(totalCost)} expected cost`
-              : undefined
-          }
-        >
-          Waiting for sign-off
-        </SectionTitle>
+        <SectionTitle>Waiting for sign-off</SectionTitle>
         {waiting.length === 0 ? (
           <Card>
             <EmptyState icon="shield" title="Nothing to approve">
@@ -90,6 +76,7 @@ export default function StaffApprovals({
                 key={p.id}
                 proposal={p}
                 onOpen={() => onOpenProposal(p.id)}
+                onOpenAgreement={() => onOpenAgreement(p.id)}
                 onDone={(approved) => setJust({ id: p.id, name: p.eventName, approved })}
               />
             ))}
@@ -99,24 +86,15 @@ export default function StaffApprovals({
 
       {recent.length > 0 && (
         <section>
-          <SectionTitle hint={`${recent.length}`}>Approved recently</SectionTitle>
+          <SectionTitle>Approved recently</SectionTitle>
           <Card className="divide-y divide-line">
             {recent.map((p) => (
-              <button
+              <RecentRow
                 key={p.id}
-                onClick={() => onOpenAgreement(p.id)}
-                className="flex w-full items-center gap-3 p-3.5 text-left transition-colors hover:bg-canvas"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium text-ink">{p.eventName}</span>
-                  <span className="block truncate text-[12px] text-ink-3">
-                    {reachedAt(p, "approved") ? `Approved ${formatDay(reachedAt(p, "approved")!)} · ` : ""}
-                    {usd(p.offer?.value ?? 0)}
-                  </span>
-                </span>
-                <Badge tone={staffStatus[p.status].tone}>{staffStatus[p.status].label}</Badge>
-                <Icon name="arrow-right" size={16} className="shrink-0 text-ink-4" />
-              </button>
+                proposal={p}
+                onOpenProposal={() => onOpenProposal(p.id)}
+                onOpenAgreement={() => onOpenAgreement(p.id)}
+              />
             ))}
           </Card>
         </section>
@@ -128,22 +106,20 @@ export default function StaffApprovals({
 function ApprovalCard({
   proposal: p,
   onOpen,
+  onOpenAgreement,
   onDone,
 }: {
   proposal: Proposal;
   onOpen: () => void;
+  onOpenAgreement: () => void;
   onDone: (approved: boolean) => void;
 }) {
   const { dispatch } = useProposals();
+  const [open, setOpen] = useState(false);
   const [sendingBack, setSendingBack] = useState(false);
   const [note, setNote] = useState("");
   const offer = p.offer;
   if (!offer) return null;
-
-  const s = offer.scheme;
-  const d = discountById(s.discountId);
-  const cost = schemeCost(s);
-  const accepted = reachedAt(p, "offer_accepted") ?? reachedAt(p, "pending_approval");
 
   function approve() {
     dispatch({ type: "approve", id: p.id, agreement: draftAgreement(p, offer!) });
@@ -157,46 +133,29 @@ function ApprovalCard({
 
   return (
     <Card className="p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <button onClick={onOpen} className="text-left text-[14px] font-medium text-ink hover:underline">
-            {p.eventName}
-          </button>
-          <p className="truncate text-[12px] text-ink-3">
-            {organizerDisplay(p.contactEmail)} · {formatDates(p.date, p.endDate)} ·{" "}
-            {p.audienceSize.toLocaleString()} guests · {proposalRef(p.id)}
-          </p>
-        </div>
-        <span className="text-[12px] text-ink-4">
-          Accepted {accepted ? formatDay(accepted) : ""} · round {offer.round}
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <EventToggle name={p.eventName} open={open} onToggle={() => setOpen((v) => !v)} />
+        {!sendingBack && (
+          <div className="flex shrink-0 gap-2">
+            <Button size="sm" icon="check" onClick={approve}>
+              Approve
+            </Button>
+            <Button size="sm" variant="secondary" icon="arrow-left" onClick={() => setSendingBack(true)}>
+              Send back
+            </Button>
+          </div>
+        )}
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
-        <Figure label="Value" value={usd(offer.value)} />
-        <Figure label="Expected cost" value={usd(cost)} />
-        <Figure label="Codes" value={s.codes.toLocaleString()} />
-        <Figure label="Expected use" value={`${Math.round(s.useRate * 100)}%`} />
-      </div>
+      {open && (
+        <OpenLinks
+          hasAgreement={!!p.agreement}
+          onOpenProposal={onOpen}
+          onOpenAgreement={onOpenAgreement}
+        />
+      )}
 
-      <div className="mt-3 grid gap-2 text-[13px] md:grid-cols-2">
-        <p className="flex items-start gap-1.5 text-ink-2">
-          <Icon name="ticket" size={13} className="mt-0.5 shrink-0 text-ink-4" />
-          <span>
-            {d.label}, {s.perUser === 1 ? "one per user" : `${s.perUser} per user`} · valid{" "}
-            {formatDates(s.validFrom, s.validTo)} · {s.rideArea}
-          </span>
-        </p>
-        <p className="flex items-start gap-1.5 text-ink-2">
-          <Icon name="handshake" size={13} className="mt-0.5 shrink-0 text-ink-4" />
-          <span>
-            Asks back:{" "}
-            {offer.asks.map((id) => askById(id)?.label).filter(Boolean).join(", ") || "none"}
-          </span>
-        </p>
-      </div>
-
-      {sendingBack ? (
+      {sendingBack && (
         <div className="mt-3 rounded-xl border border-line bg-canvas p-3">
           <label className="block text-[11px] font-medium text-ink-4">
             Why it goes back (internal)
@@ -218,28 +177,78 @@ function ApprovalCard({
             </Button>
           </div>
         </div>
-      ) : (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button size="sm" icon="check" onClick={approve}>
-            Approve
-          </Button>
-          <Button size="sm" variant="secondary" icon="arrow-left" onClick={() => setSendingBack(true)}>
-            Send back
-          </Button>
-          <Button size="sm" variant="ghost" icon="clipboard" onClick={onOpen}>
-            Open proposal
-          </Button>
-        </div>
       )}
     </Card>
   );
 }
 
-function Figure({ label, value }: { label: string; value: string }) {
+/** The event name; clicking it shows where to go next. */
+function EventToggle({ name, open, onToggle }: { name: string; open: boolean; onToggle: () => void }) {
   return (
-    <div className="rounded-xl border border-line bg-canvas px-3 py-2">
-      <p className="text-[11px] font-medium text-ink-4">{label}</p>
-      <p className="tnum mt-0.5 text-[15px] font-medium text-ink">{value}</p>
+    <button
+      onClick={onToggle}
+      aria-expanded={open}
+      className="flex min-w-0 items-center gap-1 text-left text-[14px] font-medium text-ink hover:underline"
+    >
+      <span className="truncate">{name}</span>
+      <Icon
+        name="chevron-down"
+        size={14}
+        className={cn("shrink-0 text-ink-4 transition-transform", open && "rotate-180")}
+      />
+    </button>
+  );
+}
+
+function OpenLinks({
+  hasAgreement,
+  onOpenProposal,
+  onOpenAgreement,
+}: {
+  hasAgreement: boolean;
+  onOpenProposal: () => void;
+  onOpenAgreement: () => void;
+}) {
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      <Button size="sm" variant="secondary" icon="clipboard" onClick={onOpenProposal}>
+        Proposal
+      </Button>
+      <Button
+        size="sm"
+        variant="secondary"
+        icon="file"
+        disabled={!hasAgreement}
+        title={hasAgreement ? undefined : "Drafted when you approve"}
+        onClick={onOpenAgreement}
+      >
+        Agreement
+      </Button>
+    </div>
+  );
+}
+
+function RecentRow({
+  proposal: p,
+  onOpenProposal,
+  onOpenAgreement,
+}: {
+  proposal: Proposal;
+  onOpenProposal: () => void;
+  onOpenAgreement: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="p-3.5">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <EventToggle name={p.eventName} open={open} onToggle={() => setOpen((v) => !v)} />
+        </div>
+        <Badge tone={staffStatus[p.status].tone}>{staffStatus[p.status].label}</Badge>
+      </div>
+      {open && (
+        <OpenLinks hasAgreement={!!p.agreement} onOpenProposal={onOpenProposal} onOpenAgreement={onOpenAgreement} />
+      )}
     </div>
   );
 }

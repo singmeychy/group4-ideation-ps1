@@ -2,15 +2,15 @@ import { useMemo, useState } from "react";
 import { useProposals } from "../context/proposalStore";
 import type { OfferTerms, Proposal, ProposalStatus } from "../types/proposal";
 import { meritValue } from "../lib/valuation";
-import { codesFor, maxCodes, recommendScheme, schemeCost } from "../lib/scheme";
-import { DISCOUNTS, discountById, usd } from "../lib/promo";
+import { recommendScheme, schemeCost } from "../lib/scheme";
+import { discountById, usd } from "../lib/promo";
 import { PARTNER_KINDS, askById, proposalRef, type CounterAsk } from "../lib/partner";
 import { inReview, staffStatus } from "../lib/status";
 import { countdown, daysUntil, eventOver, formatDates, formatDay } from "../lib/dates";
 import { OfferEditor } from "./OfferEditor";
 import { ValueEstimateCard } from "./AiReview";
 import Icon from "./Icon";
-import { Badge, Button, Card, SectionTitle } from "./ui";
+import { Badge, Button, Card } from "./ui";
 import { cn } from "../lib/cn";
 
 /**
@@ -102,7 +102,7 @@ function EventFacts({ proposal: p }: { proposal: Proposal }) {
 
 type OfferStage = "drafts" | "sent" | "accepted";
 
-/** Which offer tab a proposal sits in; New, Declined and Signed have none. */
+/** Which offer tab a proposal sits in; New, Approved and Declined have none. */
 function offerStage(s: ProposalStatus): OfferStage | null {
   if (s === "in_review" || s === "organizer_countered") return "drafts";
   if (s === "offer_sent") return "sent";
@@ -328,29 +328,9 @@ function Calculator({
   ];
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+    <div className="grid gap-4">
       <div className="min-w-0 space-y-4">
         <ValueEstimateCard estimate={estimate} />
-        <CompareDiscounts
-          proposal={proposal}
-          terms={terms}
-          recommended={rec.terms.scheme.discountId}
-          onPick={(discountId) =>
-            setTerms({
-              ...terms,
-              scheme: {
-                ...terms.scheme,
-                discountId,
-                codes: codesFor(
-                  terms.value,
-                  discountId,
-                  terms.scheme.useRate,
-                  maxCodes(proposal, terms.scheme.perUser)
-                ),
-              },
-            })
-          }
-        />
       </div>
       <div className="min-w-0 space-y-2">
         {!reviewing && (
@@ -358,7 +338,7 @@ function Calculator({
             <Icon name="info" size={14} className="mt-px shrink-0" />
             {proposal.offer
               ? `Sent ${formatDay(proposal.offer.sentAt)} · read-only, changes won't be saved`
-              : "Closed · read-only, changes won't be saved"}
+              : "Declined · read-only, changes won't be saved"}
           </p>
         )}
         <OfferEditor
@@ -371,68 +351,5 @@ function Calculator({
         />
       </div>
     </div>
-  );
-}
-
-/** The same value spent four ways: how many codes each discount buys. */
-function CompareDiscounts({
-  proposal,
-  terms,
-  recommended,
-  onPick,
-}: {
-  proposal: Proposal;
-  terms: OfferTerms;
-  recommended: string;
-  onPick: (discountId: string) => void;
-}) {
-  const { useRate, perUser } = terms.scheme;
-  const max = maxCodes(proposal, perUser);
-
-  return (
-    <section>
-      <SectionTitle>Same budget, different discounts</SectionTitle>
-      <Card className="divide-y divide-line">
-        {DISCOUNTS.map((d) => {
-          const codes = codesFor(terms.value, d.id, useRate, max);
-          const cost = codes * useRate * d.avgValue;
-          const selected = d.id === terms.scheme.discountId;
-          const capped = codes >= max;
-          return (
-            <button
-              key={d.id}
-              onClick={() => onPick(d.id)}
-              aria-pressed={selected}
-              className={cn(
-                "flex w-full flex-wrap items-center gap-3 p-3 text-left transition-colors",
-                selected ? "bg-brand-soft" : "hover:bg-canvas"
-              )}
-            >
-              <span className="min-w-[150px] flex-1">
-                <span className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-ink">
-                  {d.label}
-                  {d.id === recommended && <Badge tone="brand">Suggested</Badge>}
-                </span>
-                <span className="block text-[12px] text-ink-3">
-                  Average ${d.avgValue.toFixed(2)} off a ride
-                </span>
-              </span>
-              <span className="w-20 text-right">
-                <span className="block text-[11px] text-ink-4">Codes</span>
-                <span className="tnum block text-[13px] font-medium text-ink">
-                  {codes.toLocaleString()}
-                </span>
-              </span>
-              <span className="w-20 text-right">
-                <span className="block text-[11px] text-ink-4">Cost</span>
-                <span className={cn("tnum block text-[13px] font-medium", capped ? "text-warn" : "text-ink")}>
-                  {usd(cost)}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </Card>
-    </section>
   );
 }

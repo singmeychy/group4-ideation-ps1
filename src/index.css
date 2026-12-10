@@ -36,8 +36,8 @@
 
   --radius-card: 16px;
 
-  --shadow-soft: 0 1px 2px rgb(13 27 20 / 0.04),
-    0 8px 24px -12px rgb(13 27 20 / 0.12);
+  /* Light theme: depth is a hairline plus the smallest neutral shadow. */
+  --shadow-soft: 0 1px 2px rgb(13 27 20 / 0.05);
   --shadow-float: 0 2px 4px rgb(13 27 20 / 0.06),
     0 24px 48px -20px rgb(13 27 20 / 0.22);
 }

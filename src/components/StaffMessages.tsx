@@ -31,11 +31,7 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-xl font-bold text-ink">Messages</h2>
-        <p className="mt-0.5 text-[13px] text-ink-3">
-          Conversations with organizers, and the general inbox for people who
-          haven't applied yet.
-        </p>
+        <h2 className="text-xl font-medium text-ink">Messages</h2>
       </div>
 
       <div className="grid min-w-0 gap-5 xl:grid-cols-[320px_minmax(0,1fr)]">
@@ -68,16 +64,16 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
 
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
-                      <span className="truncate text-[13px] font-semibold text-ink">
+                      <span className="truncate text-[13px] font-medium text-ink">
                         {t.title}
                       </span>
                       {t.last && (
-                        <span className="tnum shrink-0 text-[10.5px] text-ink-4">
+                        <span className="tnum shrink-0 text-[11px] text-ink-4">
                           {when(t.last.time)}
                         </span>
                       )}
                     </span>
-                    <span className="mt-0.5 block truncate text-[11.5px] text-ink-3">
+                    <span className="mt-0.5 block truncate text-[12px] text-ink-3">
                       {t.last
                         ? `${t.last.from === "staff" ? "You: " : ""}${t.last.text}`
                         : "No messages yet"}
@@ -94,7 +90,7 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
           {threadId && (
             <button
               onClick={() => onSelect(null)}
-              className="mb-3 flex items-center gap-1 text-[13px] font-semibold text-brand-dark xl:hidden"
+              className="mb-3 flex items-center gap-1 text-[13px] font-medium text-brand-dark xl:hidden"
             >
               <Icon name="arrow-left" size={15} />
               Back to inbox
@@ -114,10 +110,10 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
                   <Avatar name={organizerName(selected.subtitle)} />
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[14px] font-bold text-ink">
+                  <p className="truncate text-[14px] font-medium text-ink">
                     {selected.title}
                   </p>
-                  <p className="truncate text-[11.5px] text-ink-3">
+                  <p className="truncate text-[12px] text-ink-3">
                     {selected.subtitle}
                   </p>
                 </div>
@@ -139,11 +135,8 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
               <span className="grid h-12 w-12 place-items-center rounded-full bg-muted-soft text-ink-4">
                 <Icon name="chat" size={22} />
               </span>
-              <p className="mt-3 text-sm font-semibold text-ink-2">
+              <p className="mt-3 text-sm font-medium text-ink-2">
                 Pick a conversation
-              </p>
-              <p className="mt-1 max-w-xs text-[12px] text-ink-4">
-                Every proposal has its own thread with the organizer.
               </p>
             </Card>
           )}
@@ -175,7 +168,7 @@ function CounterAskBar({ proposal }: { proposal: Proposal }) {
 
   return (
     <div className="flex items-center gap-2">
-      <span className="shrink-0 text-[10.5px] font-semibold uppercase tracking-wide text-ink-4">
+      <span className="shrink-0 text-[11px] font-medium text-ink-4">
         Ask for
       </span>
       <div className="no-scrollbar flex gap-1.5 overflow-x-auto [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)]">

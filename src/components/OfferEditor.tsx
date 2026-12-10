@@ -2,7 +2,7 @@ import type { OfferTerms, Proposal } from "../types/proposal";
 import type { CounterAsk } from "../lib/partner";
 import { DISCOUNTS, discountById, usd } from "../lib/promo";
 import { codesFor, maxCodes, schemeCost } from "../lib/scheme";
-import type { UseRate, ValueEstimate } from "../lib/valuation";
+import type { ValueEstimate } from "../lib/valuation";
 import Icon from "./Icon";
 import { AiLabel, Button, Card, FieldLabel } from "./ui";
 import { inputClass } from "../lib/styles";
@@ -19,7 +19,6 @@ export function OfferEditor({
   onChange,
   onReset,
   asks,
-  useRate,
   estimate,
 }: {
   proposal: Proposal;
@@ -28,7 +27,6 @@ export function OfferEditor({
   onReset: () => void;
   /** Every ask worth making, ticked or not. */
   asks: CounterAsk[];
-  useRate: UseRate;
   estimate: ValueEstimate;
 }) {
   const s = terms.scheme;
@@ -67,27 +65,29 @@ export function OfferEditor({
     <Card className="p-3.5">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Icon name="ticket" size={15} className="shrink-0 text-ink-4" />
-        <h4 className="text-[13px] font-semibold text-ink">Recommended offer</h4>
-        <AiLabel>AI recommendation · edit freely</AiLabel>
+        <div className="min-w-0">
+          <h4 className="text-[13px] font-medium text-ink">Suggested offer</h4>
+          <p className="text-[12px] text-ink-3">From the budget and past use rates</p>
+        </div>
         <button
           onClick={onReset}
-          className="ml-auto inline-flex items-center gap-1 text-[11.5px] font-semibold text-brand-dark hover:underline"
+          className="ml-auto inline-flex items-center gap-1 text-[12px] font-medium text-brand-dark hover:underline"
         >
           <Icon name="refresh" size={12} />
           Reset
         </button>
       </div>
 
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+      <p className="mb-2 text-[11px] font-medium text-ink-3">
         Promo scheme
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <FieldLabel label="Value (USD)" hint={`est. ${usd(estimate.low)}–${usd(estimate.high)}`}>
+        <FieldLabel label="Budget (USD)" hint={`suggested ${usd(estimate.low)}–${usd(estimate.high)}`}>
           <input
             inputMode="numeric"
             value={terms.value}
             onChange={(e) => setValue(num(e.target.value))}
-            className={cn(inputClass, "tnum font-semibold")}
+            className={cn(inputClass, "tnum font-medium")}
           />
         </FieldLabel>
 
@@ -105,7 +105,7 @@ export function OfferEditor({
           </select>
         </FieldLabel>
 
-        <FieldLabel label="Number of codes" hint={`max ${max.toLocaleString()}`}>
+        <FieldLabel label="Number of codes" hint={`max ${max.toLocaleString()} (${s.perUser === 1 ? "one" : s.perUser} per guest)`}>
           <input
             inputMode="numeric"
             value={s.codes}
@@ -129,22 +129,18 @@ export function OfferEditor({
         </FieldLabel>
 
         <FieldLabel label="Valid from">
-          <input
-            type="date"
+          <DateInput
             value={s.validFrom}
             max={s.validTo}
-            onChange={(e) => setScheme({ validFrom: e.target.value })}
-            className={inputClass}
+            onChange={(v) => setScheme({ validFrom: v })}
           />
         </FieldLabel>
 
         <FieldLabel label="Valid to">
-          <input
-            type="date"
+          <DateInput
             value={s.validTo}
             min={s.validFrom}
-            onChange={(e) => setScheme({ validTo: e.target.value })}
-            className={inputClass}
+            onChange={(v) => setScheme({ validTo: v })}
           />
         </FieldLabel>
 
@@ -156,7 +152,7 @@ export function OfferEditor({
           />
         </FieldLabel>
 
-        <FieldLabel label="In kind" hint="optional · one per line" className="sm:col-span-2">
+        <FieldLabel label="Other support (optional)" hint="one per line" className="sm:col-span-2">
           <textarea
             rows={2}
             value={terms.inKind.join("\n")}
@@ -169,16 +165,10 @@ export function OfferEditor({
 
       {/* The numbers the scheme was sized on, said once. */}
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-canvas px-3 py-2.5 text-[12px]">
-        <span className="text-ink-3">
-          Expected cost{" "}
-          <span className="tnum font-bold text-ink">{usd(cost)}</span>
-        </span>
-        <span className="text-ink-3">
-          Expected use{" "}
-          <span className="tnum font-bold text-ink">{Math.round(s.useRate * 100)}%</span>
-        </span>
-        <span className="text-ink-3">
-          Avg discount <span className="tnum font-bold text-ink">${discount.avgValue.toFixed(2)}</span>
+        <span className="tnum text-ink-3">
+          <span className="font-medium text-ink">≈ {usd(cost)}</span> expected cost ·{" "}
+          <span className="font-medium text-ink">~{Math.round(s.useRate * 100)}%</span> of codes used ·{" "}
+          <span className="font-medium text-ink">~${discount.avgValue.toFixed(2)}</span> average discount
         </span>
         {gap > 0.15 && (
           <span className="flex items-center gap-1 text-warn">
@@ -187,15 +177,8 @@ export function OfferEditor({
           </span>
         )}
       </div>
-      <p className="mt-1.5 text-[11px] text-ink-4">
-        Codes × expected use × average discount ≈ value. Use rate learned from{" "}
-        {useRate.basedOn.length
-          ? useRate.basedOn.map((r) => r.deal.name).join(", ")
-          : "Grab's average (no similar deal reported results)"}
-        .
-      </p>
 
-      <p className="mb-2 mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+      <p className="mb-2 mt-4 text-[11px] font-medium text-ink-3">
         Grab asks back
       </p>
       <div className="grid gap-1.5 sm:grid-cols-2">
@@ -210,7 +193,7 @@ export function OfferEditor({
               onClick={() => toggleAsk(a.id)}
               title={a.message}
               className={cn(
-                "flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-[12.5px] transition-colors",
+                "flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-[13px] transition-colors",
                 on
                   ? "border-brand-line bg-brand-soft text-ink"
                   : "border-line bg-surface text-ink-3 hover:border-ink-4"
@@ -253,8 +236,8 @@ export function DraftCard({
     <Card className="p-3.5">
       <div className="mb-2.5 flex flex-wrap items-center gap-2">
         <Icon name="pen" size={15} className="shrink-0 text-ink-4" />
-        <h4 className="text-[13px] font-semibold text-ink">Draft counterproposal</h4>
-        <AiLabel>Draft generated by AI · edit before sending</AiLabel>
+        <h4 className="text-[13px] font-medium text-ink">Draft counterproposal</h4>
+        <AiLabel />
         <Button
           size="sm"
           variant="secondary"
@@ -268,7 +251,7 @@ export function DraftCard({
       </div>
 
       {stale && (
-        <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-warn-soft px-2.5 py-1.5 text-[11.5px] text-warn">
+        <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-warn-soft px-2.5 py-1.5 text-[12px] text-warn">
           <Icon name="info" size={12} className="shrink-0" />
           You changed the offer after editing this text — Regenerate to bring it in line.
         </p>
@@ -279,7 +262,7 @@ export function DraftCard({
           {[100, 92, 70, 96, 60, 88].map((w, i) => (
             <div
               key={i}
-              className="h-3 animate-pulse rounded bg-muted-soft"
+              className="h-3 rounded bg-muted-soft"
               style={{ width: `${w}%` }}
             />
           ))}
@@ -292,9 +275,42 @@ export function DraftCard({
           className={cn(inputClass, "resize-y text-[13px] leading-relaxed")}
         />
       )}
-      <p className="mt-1.5 text-[11px] text-ink-4">
-        This is what the organizer receives. Internal value and cost are never included.
-      </p>
     </Card>
+  );
+}
+
+/** A date field that reads "3 Jan 2027"; the native picker does the choosing. */
+function DateInput({
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  value: string;
+  min?: string;
+  max?: string;
+  onChange: (v: string) => void;
+}) {
+  const label = value
+    ? new Date(`${value}T00:00:00`).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : "Pick a date";
+  return (
+    <div className={cn(inputClass, "relative flex items-center")}>
+      <span className={value ? "text-ink" : "text-ink-4"}>{label}</span>
+      <Icon name="calendar" size={14} className="ml-auto text-ink-4" />
+      <input
+        type="date"
+        value={value}
+        min={min}
+        max={max}
+        onChange={(e) => onChange(e.target.value)}
+        onClick={(e) => e.currentTarget.showPicker?.()}
+        className="absolute inset-0 cursor-pointer opacity-0"
+      />
+    </div>
   );
 }

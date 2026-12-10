@@ -19,14 +19,14 @@ export const mockMessages: Message[] = [
     id: "m0",
     proposalId: "general",
     from: "staff",
-    text: "Hi! Have a question about partnering with Grab for your event? Ask us here.",
+    text: "Questions about partnering with Grab for your event? Ask here and the partnership team will reply.",
     time: now - 1000 * 60 * 60 * 24,
   },
   {
     id: "m1",
     proposalId: "p1",
     from: "staff",
-    text: "Hi! Thanks for your proposal. Could you share the expected attendee count per day?",
+    text: "Thanks for your proposal. Could you share the expected attendee count per day?",
     time: now - 1000 * 60 * 60 * 3,
   },
   {

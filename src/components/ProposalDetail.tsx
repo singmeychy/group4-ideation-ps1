@@ -1,35 +1,40 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useProposals } from "../context/proposalStore";
-import type { OfferTerms, Proposal } from "../types/proposal";
+import type { OfferTerms, PromoScheme, Proposal } from "../types/proposal";
 import { estimateScores } from "../lib/score";
 import { meritValue } from "../lib/valuation";
 import { recommendScheme, schemeCost } from "../lib/scheme";
 import { draftCounterproposal } from "../lib/counterproposal";
-import { missingInfoQuestions, listing } from "../lib/review";
-import { inReview, reachedAt, staffStatus } from "../lib/status";
-import { PARTNER_KINDS, askById, daysWaiting, proposalRef, type CounterAsk } from "../lib/partner";
+import { inReview, reachedAt } from "../lib/status";
+import { PARTNER_KINDS, proposalRef } from "../lib/partner";
 import { discountById, usd } from "../lib/promo";
 import { formatDates, formatDay } from "../lib/dates";
 import Icon from "./Icon";
-import { Badge, Button, Card, Collapsible } from "./ui";
-import { AiSummaryCard, OrganizerCheckCard, ReadingCard, ValueEstimateCard } from "./AiReview";
-import { DraftCard, OfferEditor } from "./OfferEditor";
-import OfferSummary from "./OfferSummary";
+import { Button, Card, Collapsible } from "./ui";
+import { OrganizerCheckCard, ReadingCard } from "./AiReview";
+import { DraftCard } from "./OfferEditor";
 import type { StaffSection } from "./StaffNav";
 import { cn } from "../lib/cn";
 
 /**
- * The review panel. The AI does the reading and the first draft — summary,
- * organizer check, value estimate, recommended offer, counterproposal — and
- * the reviewer edits and decides. Nothing here says "approve".
+ * The review panel. The AI checks the organizer and drafts the
+ * counterproposal; the value estimate and the offer itself are worked out in
+ * the Offer builder, and whatever was set there is what gets sent.
+ * Nothing here says "approve".
  */
 export default function ProposalDetail({
   proposal,
   onOpenChat,
   onOpenSection,
   onDecided,
+  draft: calcTerms,
+  onOpenCalculator,
 }: {
   proposal: Proposal;
+  /** The offer as last set in the Offer builder, if it was opened. */
+  draft?: OfferTerms;
+  /** Opens the Offer builder on this proposal. */
+  onOpenCalculator: () => void;
   /** Opens this proposal's thread in the Messages section. */
   onOpenChat: () => void;
   /** Jumps to Approvals or Agreements for the later stages. */
@@ -80,7 +85,7 @@ export default function ProposalDetail({
     const { value, scheme, asks, inKind } = proposal.offer;
     return { value, scheme, asks, inKind };
   };
-  const [terms, setTerms] = useState<OfferTerms>(startTerms);
+  const terms = calcTerms ?? startTerms();
 
   // The draft follows the offer until the reviewer types in it.
   const [variant, setVariant] = useState(0);
@@ -99,18 +104,6 @@ export default function ProposalDetail({
     }, 700);
   }
 
-  // Every ask the AI suggested, plus any carried over from an earlier offer.
-  const asks: CounterAsk[] = [
-    ...rec.asks,
-    ...terms.asks
-      .filter((id) => !rec.asks.some((a) => a.id === id))
-      .map((id) => askById(id))
-      .filter((a) => a !== undefined),
-  ];
-
-  const status = staffStatus[proposal.status];
-  const waiting = daysWaiting(proposal);
-  const overdue = waiting >= 7 && reviewing;
   const cost = schemeCost(terms.scheme);
 
   function sendOffer() {
@@ -123,16 +116,6 @@ export default function ProposalDetail({
     onDecided?.("sent");
   }
 
-  function askForInfo() {
-    const questions = missingInfoQuestions(proposal);
-    dispatch({
-      type: "sendMessage",
-      proposalId: proposal.id,
-      from: "staff",
-      text: `Thanks for your proposal for ${proposal.eventName}. Before we make an offer, could you share ${listing(questions)}?`,
-    });
-    onOpenChat();
-  }
 
   function decline() {
     dispatch({ type: "setStatus", id: proposal.id, status: "declined" });
@@ -144,131 +127,43 @@ export default function ProposalDetail({
       <div ref={body} className="scroll-quiet min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
         {/* Who, when, where — straight from the form, never behind a loader. */}
         <div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge tone={status.tone}>{status.label}</Badge>
-            <span
-              className={cn("text-[11px] font-semibold", overdue ? "text-warn" : "text-ink-4")}
-            >
-              waiting {waiting}d
-            </span>
-            <span className="tnum ml-auto text-[11px] text-ink-4">{proposalRef(proposal.id)}</span>
+          <div className="flex items-start gap-2">
+            <h3 className="min-w-0 flex-1 text-2xl font-bold leading-tight text-ink">{proposal.eventName}</h3>
+            <span className="tnum mt-1.5 shrink-0 text-[11px] text-ink-4">{proposalRef(proposal.id)}</span>
           </div>
-          <h3 className="mt-2 text-xl font-bold leading-tight text-ink">{proposal.eventName}</h3>
-          <div className="mt-2 grid gap-1 text-[13px] text-ink-2 sm:grid-cols-2">
+          <div className="mt-2.5 grid gap-1.5 text-[15px] text-ink-2">
             <Fact icon="calendar">{formatDates(proposal.date, proposal.endDate)}</Fact>
             <Fact icon="location">{proposal.location}</Fact>
             <Fact icon="users">
               {proposal.audienceSize.toLocaleString()} guests ·{" "}
-              {PARTNER_KINDS[proposal.partnerKind].short.toLowerCase()}
+              {PARTNER_KINDS[proposal.partnerKind].label.toLowerCase()}
             </Fact>
             <Fact icon="chat">{proposal.contactEmail}</Fact>
           </div>
         </div>
 
-        {/* What came back since the last offer, before anything else. */}
-        {proposal.status === "organizer_countered" && proposal.counter && (
-          <div className="rounded-card border border-warn-line bg-warn-soft/60 p-3.5">
-            <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-warn">
-              <Icon name="chat" size={14} />
-              Organizer proposed changes · {formatDay(proposal.counter.at)}
-            </p>
-            {proposal.counter.changes.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {proposal.counter.changes.map((c) => (
-                  <span
-                    key={c}
-                    className="rounded-full border border-warn-line bg-surface px-2.5 py-1 text-[12px] text-ink-2"
-                  >
-                    {c}
-                  </span>
-                ))}
-              </div>
-            )}
-            {proposal.counter.message && (
-              <p className="mt-2 text-[12.5px] leading-snug text-ink-2">
-                “{proposal.counter.message}”
-              </p>
-            )}
-            <p className="mt-2 text-[11.5px] text-ink-3">
-              The offer below starts from round {proposal.offer?.round ?? 1}. Adjust it and send a
-              revised one.
-            </p>
-          </div>
-        )}
-
         {proposal.sentBackNote && reviewing && (
-          <div className="flex items-start gap-2 rounded-card border border-info-line bg-info-soft p-3.5 text-[12.5px]">
+          <div className="flex items-start gap-2 rounded-card border border-info-line bg-info-soft p-3.5 text-[13px]">
             <Icon name="shield" size={14} className="mt-0.5 shrink-0 text-info" />
             <p className="text-ink-2">
-              <span className="font-semibold text-info">Sent back by approval (internal): </span>
+              <span className="font-medium text-info">Sent back by approval (internal): </span>
               {proposal.sentBackNote}
             </p>
           </div>
         )}
 
-        {/* a–c: the AI's reading of the proposal */}
-        {reading ? (
-          <ReadingCard />
-        ) : (
-          <>
-            <AiSummaryCard proposal={proposal} />
-            <OrganizerCheckCard proposal={proposal} />
-            <ValueEstimateCard estimate={estimate} />
-          </>
-        )}
-
-        {/* d–e: the offer — editable while in review, a record afterwards */}
-        {!reading && reviewing && (
-          <>
-            <OfferEditor
-              proposal={proposal}
-              terms={terms}
-              onChange={setTerms}
-              onReset={() => {
-                setTerms(rec.terms);
-                setCustom(null);
-              }}
-              asks={asks}
-              useRate={rec.useRate}
-              estimate={estimate}
-            />
-            <DraftCard
-              text={draft}
-              onChange={(text) => setCustom({ text, terms: JSON.stringify(terms) })}
-              onRegenerate={regenerate}
-              drafting={drafting}
-              stale={stale}
-            />
-          </>
-        )}
-
-        {!reviewing && proposal.offer && (
-          <Card className="p-3.5">
-            <div className="mb-3 flex flex-wrap items-center gap-2">
-              <Icon name="send" size={15} className="shrink-0 text-ink-4" />
-              <h4 className="text-[13px] font-semibold text-ink">
-                Offer sent · round {proposal.offer.round}
-              </h4>
-              <span className="ml-auto text-[11px] text-ink-4">
-                {formatDay(proposal.offer.sentAt)}
-              </span>
-            </div>
-            <OfferSummary proposal={proposal} terms={proposal.offer} audience="staff" />
-          </Card>
-        )}
-
         {/* The trade at a glance — what goes out against what comes back. */}
         <div className="grid min-w-0 gap-2.5 sm:grid-cols-2">
           <div className="rounded-xl border border-line bg-surface p-3.5 shadow-soft">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-4">
+            <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-4">
               <Icon name="wallet" size={13} />
               Grab puts in
             </p>
-            <p className="tnum mt-1 text-xl font-bold text-ink">
+            <p className="tnum mt-1 text-xl font-medium text-ink">
               {(proposal.offer && !reviewing ? proposal.offer.scheme.codes : terms.scheme.codes).toLocaleString()}{" "}
               codes
             </p>
-            <p className="mt-0.5 text-[11.5px] text-ink-3">
+            <p className="mt-0.5 text-[12px] text-ink-3">
               ≈ {usd(proposal.offer && !reviewing ? schemeCost(proposal.offer.scheme) : cost)} expected
               cost ·{" "}
               {discountById(
@@ -281,14 +176,14 @@ export default function ProposalDetail({
             </p>
           </div>
           <div className="rounded-xl border border-brand-line bg-brand-soft p-3.5">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-brand-dark">
+            <p className="flex items-center gap-1.5 text-[11px] font-medium text-brand-dark">
               <Icon name="handshake" size={13} />
               Grab gets back
             </p>
-            <p className="tnum mt-1 text-xl font-bold text-ink">
+            <p className="tnum mt-1 text-xl font-medium text-ink">
               {proposal.audienceSize.toLocaleString()} guests
             </p>
-            <p className="mt-0.5 text-[11.5px] text-ink-2">
+            <p className="mt-0.5 text-[12px] text-ink-2">
               {proposal.audienceType || PARTNER_KINDS[proposal.partnerKind].label.toLowerCase()}
               {proposal.boothSpot && ` · booth at ${proposal.boothSpot.toLowerCase()}`}
             </p>
@@ -309,12 +204,12 @@ export default function ProposalDetail({
             <Icon name="file" size={17} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-semibold text-ink">{proposal.attachment.name}</p>
-            <p className="mt-0.5 text-[11.5px]">
+            <p className="truncate text-[13px] font-medium text-ink">{proposal.attachment.name}</p>
+            <p className="mt-0.5 text-[12px]">
               {proposal.deckReadAt ? (
                 <span className="text-brand-dark">Opened {readWhen(proposal.deckReadAt)}</span>
               ) : (
-                <span className="font-semibold text-warn">Nobody has opened it</span>
+                <span className="font-medium text-warn">Nobody has opened it</span>
               )}
             </p>
           </div>
@@ -324,7 +219,7 @@ export default function ProposalDetail({
               target="_blank"
               rel="noreferrer"
               onClick={() => dispatch({ type: "markDeckRead", id: proposal.id })}
-              className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-semibold text-white transition-colors hover:bg-brand-dark"
+              className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-medium text-white transition-colors hover:bg-brand-dark"
             >
               <Icon name="external" size={15} />
               Open deck
@@ -342,6 +237,41 @@ export default function ProposalDetail({
           )}
         </Card>
 
+        {/* Is it fair, and can we trust them — the AI's work, after the facts. */}
+        {reading ? (
+          <ReadingCard />
+        ) : (
+          <>
+            <OfferCard
+              scheme={proposal.offer && !reviewing ? proposal.offer.scheme : terms.scheme}
+              status={
+                reviewing
+                  ? { label: calcTerms ? "Draft · edited" : "Draft", tone: "muted" }
+                  : proposal.offer
+                    ? { label: `Sent ${formatShort(proposal.offer.sentAt)}`, tone: "brand" }
+                    : { label: "Not sent", tone: "muted" }
+              }
+              basedOn={rec.useRate.basedOn.length}
+              action={proposal.offer && !reviewing ? "View offer" : "Build offer"}
+              onOpen={onOpenCalculator}
+            />
+            <OrganizerCheckCard proposal={proposal} />
+          </>
+        )}
+
+        {/* The reply, while in review. */}
+        {!reading && reviewing && (
+          <>
+            <DraftCard
+              text={draft}
+              onChange={(text) => setCustom({ text, terms: JSON.stringify(terms) })}
+              onRegenerate={regenerate}
+              drafting={drafting}
+              stale={stale}
+            />
+          </>
+        )}
+
         <Collapsible
           title="Conversation"
           hint={thread.length ? `${thread.length}` : "none yet"}
@@ -353,10 +283,10 @@ export default function ProposalDetail({
               <Icon name="chat" size={19} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-semibold text-ink">
+              <span className="block text-[13px] font-medium text-ink">
                 {thread.length ? "Open in Messages" : "Message the organizer"}
               </span>
-              <span className="block truncate text-[11.5px] text-ink-3">
+              <span className="block truncate text-[12px] text-ink-3">
                 {last
                   ? `${last.from === "staff" ? "You: " : ""}${last.text}`
                   : `Start a thread with ${proposal.contactEmail}`}
@@ -377,16 +307,15 @@ export default function ProposalDetail({
               disabled={reading || drafting || !draft.trim() || terms.scheme.codes < 1}
               onClick={sendOffer}
             >
-              Send offer to organizer
+              Send
             </Button>
             <Button
               className="flex-1"
               variant="secondary"
               icon="chat"
-              disabled={reading}
-              onClick={askForInfo}
+              onClick={onOpenChat}
             >
-              Ask for more info
+              Chat
             </Button>
             <Button className="flex-1" variant="danger" icon="x" disabled={reading} onClick={decline}>
               Decline
@@ -451,7 +380,7 @@ function StageFooter({
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <p className="min-w-0 flex-1 text-[12.5px] text-ink-2">{view.text}</p>
+      <p className="min-w-0 flex-1 text-[13px] text-ink-2">{view.text}</p>
       <Button size="sm" variant="secondary" icon={view.button.icon} onClick={view.button.go}>
         {view.button.label}
       </Button>
@@ -461,8 +390,8 @@ function StageFooter({
 
 function Fact({ icon, children }: { icon: "calendar" | "location" | "users" | "chat"; children: React.ReactNode }) {
   return (
-    <p className="flex min-w-0 items-center gap-1.5">
-      <Icon name={icon} size={14} className="shrink-0 text-ink-4" />
+    <p className="flex min-w-0 items-center gap-2">
+      <Icon name={icon} size={16} className="shrink-0 text-ink-4" />
       <span className="truncate">{children}</span>
     </p>
   );
@@ -475,4 +404,66 @@ function readWhen(time: number): string {
   const hours = Math.round(mins / 60);
   if (hours < 24) return `${hours}h ago`;
   return `${Math.round(hours / 24)}d ago`;
+}
+
+/** The offer in one card: the scheme, what it should cost, and the way in to change it. */
+function OfferCard({
+  scheme,
+  status,
+  basedOn,
+  action,
+  onOpen,
+}: {
+  scheme: PromoScheme;
+  status: { label: string; tone: "brand" | "muted" };
+  basedOn: number;
+  /** "Build offer" before it is sent, "View offer" after. */
+  action: string;
+  onOpen: () => void;
+}) {
+  const tiles = [
+    { label: "Expected use", value: `~${Math.round(scheme.useRate * 100)}%` },
+    { label: "Expected cost", value: `≈ ${usd(schemeCost(scheme))}` },
+    { label: "Based on", value: basedOn ? `${basedOn} event${basedOn === 1 ? "" : "s"}` : "—" },
+  ];
+  return (
+    <Card className="p-4">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] text-ink-3">Offer</p>
+          <p className="tnum mt-0.5 text-[17px] font-semibold text-ink">
+            {scheme.codes.toLocaleString()} codes · {discountById(scheme.discountId).label}
+          </p>
+        </div>
+        <span
+          className={cn(
+            "shrink-0 rounded-md px-2 py-1 text-[12px] font-medium",
+            status.tone === "brand" ? "bg-brand-soft text-brand-dark" : "bg-muted-soft text-ink-3"
+          )}
+        >
+          {status.label}
+        </span>
+      </div>
+
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {tiles.map((t) => (
+          <div key={t.label} className="min-w-0 rounded-xl bg-canvas p-3">
+            <p className="truncate text-[12px] text-ink-3">{t.label}</p>
+            <p className="tnum mt-0.5 truncate text-lg font-semibold text-ink">{t.value}</p>
+          </div>
+        ))}
+      </div>
+
+      <Button variant="secondary" icon="calculator" block className="mt-3" onClick={onOpen}>
+        {action}
+      </Button>
+    </Card>
+  );
+}
+
+/** "22 Nov" — the year only when it is not this one. */
+function formatShort(time: number): string {
+  const d = new Date(time);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
 }

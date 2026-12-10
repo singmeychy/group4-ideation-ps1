@@ -40,10 +40,7 @@ export default function ProposalTrack({ onOpenProposal, onNew }: Props) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-ink">My proposals</h2>
-          <p className="mt-0.5 text-[13px] text-ink-3">
-            {mine.length} proposal{mine.length === 1 ? "" : "s"} sent to Grab
-          </p>
+          <h2 className="text-xl font-medium text-ink">My proposals</h2>
         </div>
         <Button size="sm" icon="clipboard" onClick={onNew}>
           New proposal
@@ -67,7 +64,7 @@ export default function ProposalTrack({ onOpenProposal, onNew }: Props) {
                   key={f.id}
                   onClick={() => setFilter(f.id)}
                   className={cn(
-                    "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-medium transition-colors",
+                    "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors",
                     active
                       ? "border-brand bg-brand text-white"
                       : "border-line bg-surface text-ink-2 hover:border-ink-4"
@@ -83,7 +80,7 @@ export default function ProposalTrack({ onOpenProposal, onNew }: Props) {
           </div>
 
           {shown.length === 0 ? (
-            <p className="py-10 text-center text-[12.5px] text-ink-4">Nothing in this list.</p>
+            <p className="py-10 text-center text-[13px] text-ink-4">Nothing in this list.</p>
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
               {shown.map((p) => (
@@ -111,10 +108,10 @@ function ApplicationCard({ proposal: p, onOpen }: { proposal: Proposal; onOpen: 
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[14px] font-semibold leading-snug text-ink">{p.eventName}</p>
+        <p className="text-[14px] font-medium leading-snug text-ink">{p.eventName}</p>
         <Badge tone={s.tone}>{s.label}</Badge>
       </div>
-      <p className="mt-1 flex items-center gap-1.5 text-[11.5px] text-ink-3">
+      <p className="mt-1 flex items-center gap-1.5 text-[12px] text-ink-3">
         <Icon name="calendar" size={12} />
         {formatDates(p.date, p.endDate)}
         <span className="text-ink-4">·</span>
@@ -126,7 +123,7 @@ function ApplicationCard({ proposal: p, onOpen }: { proposal: Proposal; onOpen: 
       <p
         className={cn(
           "mt-3 flex items-center gap-1.5 text-[12px]",
-          progress.action ? "font-semibold text-warn" : "text-ink-2"
+          progress.action ? "font-medium text-warn" : "text-ink-2"
         )}
       >
         <span className="min-w-0 flex-1 truncate">{progress.caption}</span>
@@ -164,8 +161,8 @@ export function Timeline({ progress }: { progress: StageProgress }) {
           </div>
           <p
             className={cn(
-              "text-center text-[10px] leading-tight",
-              i === current ? "font-semibold text-ink-2" : done(i) ? "text-ink-3" : "text-ink-4"
+              "text-center text-[11px] leading-tight",
+              i === current ? "font-medium text-ink-2" : done(i) ? "text-ink-3" : "text-ink-4"
             )}
           >
             {stage}

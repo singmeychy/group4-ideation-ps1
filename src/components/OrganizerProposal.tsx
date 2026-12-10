@@ -36,7 +36,7 @@ export default function OrganizerProposal({ proposalId, onBack, onOpenChat }: Pr
     <div className="space-y-5">
       <button
         onClick={onBack}
-        className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-ink-3 hover:text-ink"
+        className="inline-flex items-center gap-1 text-[13px] font-medium text-ink-3 hover:text-ink"
       >
         <Icon name="arrow-left" size={15} />
         My proposals
@@ -45,8 +45,8 @@ export default function OrganizerProposal({ proposalId, onBack, onOpenChat }: Pr
       <Card className="p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-xl font-bold leading-tight text-ink">{p.eventName}</h2>
-            <p className="mt-1 text-[12.5px] text-ink-3">
+            <h2 className="text-xl font-medium leading-tight text-ink">{p.eventName}</h2>
+            <p className="mt-1 text-[13px] text-ink-3">
               {formatDates(p.date, p.endDate)} · {p.location} · {proposalRef(p.id)}
             </p>
           </div>
@@ -195,8 +195,8 @@ function OfferPanel({ proposal: p, onOpenChat }: { proposal: Proposal; onOpenCha
           <Icon name="ticket" size={18} />
         </span>
         <div className="min-w-0">
-          <h3 className="text-[15px] font-bold text-ink">Grab's offer</h3>
-          <p className="text-[11.5px] text-ink-3">
+          <h3 className="text-[15px] font-medium text-ink">Grab's offer</h3>
+          <p className="text-[12px] text-ink-3">
             {offer.round > 1 ? `Revised offer (round ${offer.round})` : "Received"} ·{" "}
             {formatDay(offer.sentAt)}
           </p>
@@ -207,13 +207,13 @@ function OfferPanel({ proposal: p, onOpenChat }: { proposal: Proposal; onOpenCha
 
       <div className="mt-3">
         <Collapsible title="Grab's message" icon="chat">
-          <p className="whitespace-pre-line text-[12.5px] leading-relaxed text-ink-2">{offer.message}</p>
+          <p className="whitespace-pre-line text-[13px] leading-relaxed text-ink-2">{offer.message}</p>
         </Collapsible>
       </div>
 
       {proposing ? (
         <div className="mt-4 rounded-xl border border-line bg-canvas p-3.5">
-          <p className="text-[13px] font-semibold text-ink">What would you like to change?</p>
+          <p className="text-[13px] font-medium text-ink">What would you like to change?</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {CHANGE_OPTIONS.map((c) => {
               const on = changes.includes(c);
@@ -224,7 +224,7 @@ function OfferPanel({ proposal: p, onOpenChat }: { proposal: Proposal; onOpenCha
                   aria-pressed={on}
                   onClick={() => toggle(c)}
                   className={cn(
-                    "rounded-full border px-3 py-1.5 text-[12.5px] transition-colors",
+                    "rounded-full border px-3 py-1.5 text-[13px] transition-colors",
                     on
                       ? "border-brand bg-brand text-white"
                       : "border-line bg-surface text-ink-2 hover:border-ink-4"
@@ -236,7 +236,7 @@ function OfferPanel({ proposal: p, onOpenChat }: { proposal: Proposal; onOpenCha
             })}
           </div>
           <label className="mt-3 block">
-            <span className="text-[12px] font-semibold text-ink-2">Message to Grab</span>
+            <span className="text-[12px] font-medium text-ink-2">Message to Grab</span>
             <textarea
               rows={3}
               value={message}
@@ -293,9 +293,9 @@ function SignPanel({ proposal: p }: { proposal: Proposal }) {
       </Note>
       <AgreementView proposal={p} agreement={p.agreement} />
       <Card className="p-4 sm:p-5">
-        <h3 className="text-[14px] font-bold text-ink">Sign the agreement</h3>
+        <h3 className="text-[14px] font-medium text-ink">Sign the agreement</h3>
         <label className="mt-3 block">
-          <span className="text-[12px] font-semibold text-ink-2">Your full name</span>
+          <span className="text-[12px] font-medium text-ink-2">Your full name</span>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -303,7 +303,7 @@ function SignPanel({ proposal: p }: { proposal: Proposal }) {
             className={cn(inputClass, "mt-1.5 font-serif text-[16px] italic")}
           />
         </label>
-        <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-[12.5px] text-ink-2">
+        <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-[13px] text-ink-2">
           <input
             type="checkbox"
             checked={agree}
@@ -320,9 +320,6 @@ function SignPanel({ proposal: p }: { proposal: Proposal }) {
         >
           Sign agreement
         </Button>
-        <p className="mt-2 text-[11px] text-ink-4">
-          Prototype: a typed name stands in for an e-signature.
-        </p>
       </Card>
     </>
   );
@@ -359,7 +356,7 @@ function Submitted({ proposal: p }: { proposal: Proposal }) {
 function Stat({ icon, value, label }: { icon: IconName; value: string; label: string }) {
   return (
     <div className="p-3.5">
-      <p className="tnum text-xl font-extrabold leading-none text-ink">{value}</p>
+      <p className="tnum text-xl font-medium leading-none text-ink">{value}</p>
       <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-ink-3">
         <Icon name={icon} size={12} />
         {label}
@@ -402,7 +399,7 @@ function ChipList({
 
   return (
     <div className="p-3.5">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-ink-4">{title}</p>
+      <p className="text-[11px] font-medium text-ink-4">{title}</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {items.map((item) => (
           <span key={item} className={cn("rounded-full border px-2.5 py-1 text-[12px]", tone)}>
@@ -410,7 +407,7 @@ function ChipList({
           </span>
         ))}
       </div>
-      {note && <p className="mt-2 text-[12.5px] leading-snug text-ink-2">{note}</p>}
+      {note && <p className="mt-2 text-[13px] leading-snug text-ink-2">{note}</p>}
     </div>
   );
 }

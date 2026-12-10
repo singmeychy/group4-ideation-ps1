@@ -29,10 +29,7 @@ export default function OrganizerChat({ openId, onOpen, isUnread }: Props) {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-xl font-bold text-ink">Messages</h2>
-        <p className="mt-0.5 text-[13px] text-ink-3">
-          Your conversations with the Grab partnership team. Usually replies within a day.
-        </p>
+        <h2 className="text-xl font-medium text-ink">Messages</h2>
       </div>
 
       <div className="grid min-w-0 gap-4 md:grid-cols-[300px_minmax(0,1fr)]">
@@ -54,13 +51,13 @@ export default function OrganizerChat({ openId, onOpen, isUnread }: Props) {
               <div className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3">
                 <button
                   onClick={() => onOpen("")}
-                  className="text-[12.5px] font-semibold text-ink-3 hover:text-ink md:hidden"
+                  className="text-[13px] font-medium text-ink-3 hover:text-ink md:hidden"
                 >
                   ← Inbox
                 </button>
                 <div className="min-w-0">
-                  <p className="truncate text-[14px] font-semibold text-ink">{open.title}</p>
-                  <p className="truncate text-[11.5px] text-ink-3">
+                  <p className="truncate text-[14px] font-medium text-ink">{open.title}</p>
+                  <p className="truncate text-[12px] text-ink-3">
                     {open.id === GENERAL_THREAD
                       ? "Grab Partnership Team"
                       : `Grab Partnership Team · ${open.subtitle}`}
@@ -113,10 +110,10 @@ function ThreadRow({
       />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
-          <span className={cn("truncate text-[13.5px] text-ink", unread ? "font-bold" : "font-semibold")}>
+          <span className={cn("truncate text-[14px] text-ink", unread ? "font-medium" : "font-medium")}>
             {t.title}
           </span>
-          {t.last && <span className="tnum shrink-0 text-[10.5px] text-ink-4">{when(t.last.time)}</span>}
+          {t.last && <span className="tnum shrink-0 text-[11px] text-ink-4">{when(t.last.time)}</span>}
         </span>
         <span className="mt-1 flex items-center gap-2">
           <span

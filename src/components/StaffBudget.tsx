@@ -4,7 +4,7 @@ import { meritValue } from "../lib/valuation";
 import { isCommitted, reachedAt, staffStatus } from "../lib/status";
 import { usd } from "../lib/promo";
 import Icon from "./Icon";
-import { AiLabel, Badge, Card, Meter, SectionTitle, Stat } from "./ui";
+import { Badge, Card, Meter, SectionTitle, Stat } from "./ui";
 import { inputClass } from "../lib/styles";
 import { cn } from "../lib/cn";
 
@@ -63,20 +63,17 @@ export default function StaffBudget({ onOpenProposal }: { onOpenProposal: (id: s
     <div className="space-y-4">
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-xl font-bold text-ink">Budget</h2>
-          <span className="rounded-full bg-info-soft px-2.5 py-0.5 text-[11px] font-semibold text-info">
+          <h2 className="text-xl font-medium text-ink">Budget</h2>
+          <span className="rounded-full bg-info-soft px-2.5 py-0.5 text-[11px] font-medium text-info">
             Coming next
           </span>
         </div>
-        <p className="mt-0.5 text-[13px] text-ink-3">
-          A preview: set the monthly budget and see how far it stretches across what is pending.
-        </p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Card className="p-3.5">
           <label className="block">
-            <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-ink-4">
+            <span className="flex items-center gap-1.5 text-[11px] font-medium text-ink-4">
               <Icon name="wallet" size={13} />
               Monthly budget (USD)
             </span>
@@ -86,7 +83,7 @@ export default function StaffBudget({ onOpenProposal }: { onOpenProposal: (id: s
               onChange={(e) =>
                 dispatch({ type: "setBudget", budget: Number(e.target.value.replace(/[^0-9]/g, "")) || 0 })
               }
-              className={cn(inputClass, "tnum mt-1.5 text-lg font-bold")}
+              className={cn(inputClass, "tnum mt-1.5 text-lg font-medium")}
             />
           </label>
         </Card>
@@ -94,14 +91,12 @@ export default function StaffBudget({ onOpenProposal }: { onOpenProposal: (id: s
           icon="check-circle"
           label="Committed this month"
           value={usd(committedValue)}
-          note={`${committed.length} approved deal${committed.length === 1 ? "" : "s"}`}
         />
-        <Stat icon="chart" label="Remaining" value={usd(remaining)} note={`of ${usd(budget)}`} />
+        <Stat icon="chart" label="Remaining" value={usd(remaining)} />
         <Stat
           icon="clock"
           label="Pending at mid value"
           value={usd(pendingTotal)}
-          note={`${pending.length} proposals not yet approved`}
         />
       </div>
 
@@ -119,7 +114,7 @@ export default function StaffBudget({ onOpenProposal }: { onOpenProposal: (id: s
       </Card>
 
       <section>
-        <SectionTitle hint={<AiLabel>AI suggestion</AiLabel>}>Suggested split of the remaining budget</SectionTitle>
+        <SectionTitle>Suggested split of the remaining budget</SectionTitle>
         <Card className="divide-y divide-line">
           {rows.map(({ p, mid, suggested }) => (
             <button
@@ -128,28 +123,24 @@ export default function StaffBudget({ onOpenProposal }: { onOpenProposal: (id: s
               className="flex w-full flex-wrap items-center gap-3 p-3.5 text-left transition-colors hover:bg-canvas"
             >
               <span className="min-w-[180px] flex-1">
-                <span className="block truncate text-[13px] font-semibold text-ink">{p.eventName}</span>
+                <span className="block truncate text-[13px] font-medium text-ink">{p.eventName}</span>
                 <span className="mt-0.5 flex items-center gap-1.5">
                   <Badge tone={staffStatus[p.status].tone}>{staffStatus[p.status].label}</Badge>
                 </span>
               </span>
               <span className="w-24 text-right">
-                <span className="block text-[10.5px] uppercase tracking-wide text-ink-4">
+                <span className="block text-[11px] text-ink-4">
                   {p.offer ? "Offered" : "Mid value"}
                 </span>
-                <span className="tnum block text-[13px] font-semibold text-ink-2">{usd(mid)}</span>
+                <span className="tnum block text-[13px] font-medium text-ink-2">{usd(mid)}</span>
               </span>
               <span className="w-24 text-right">
-                <span className="block text-[10.5px] uppercase tracking-wide text-ink-4">Suggested</span>
-                <span className="tnum block text-[13px] font-bold text-ink">{usd(suggested)}</span>
+                <span className="block text-[11px] text-ink-4">Suggested</span>
+                <span className="tnum block text-[13px] font-medium text-ink">{usd(suggested)}</span>
               </span>
             </button>
           ))}
         </Card>
-        <p className="mt-2 text-[11.5px] text-ink-4">
-          Split in proportion to each proposal's merit, capped at its high estimate. Suggestion only.
-          Staff decide.
-        </p>
       </section>
     </div>
   );

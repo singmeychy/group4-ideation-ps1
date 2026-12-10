@@ -214,10 +214,10 @@ export default function OrganizerForm({ onSubmitted }: Props) {
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-ink">New proposal</h2>
+          <h2 className="text-xl font-medium text-ink">New proposal</h2>
           <p className="mt-0.5 text-[13px] text-ink-3">{STEPS[step]}</p>
         </div>
-        <span className="tnum rounded-full bg-muted-soft px-2.5 py-1 text-[11.5px] font-semibold text-ink-3">
+        <span className="tnum rounded-full bg-muted-soft px-2.5 py-1 text-[12px] font-medium text-ink-3">
           Step {step + 1} of {STEPS.length}
         </span>
       </div>
@@ -236,10 +236,10 @@ export default function OrganizerForm({ onSubmitted }: Props) {
             size={16}
             className={cn("mt-px shrink-0", stillMissing.length ? "text-warn" : "text-brand-dark")}
           />
-          <div className="min-w-0 text-[12.5px] text-ink-2">
-            <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
+          <div className="min-w-0 text-[13px] text-ink-2">
+            <p className="flex flex-wrap items-center gap-2 font-medium text-ink">
               Check these details
-              <AiLabel>Filled from {file?.name ?? "your PDF"}</AiLabel>
+              <AiLabel />
             </p>
             <p className="mt-0.5">
               We filled in {extracted.filled} answers from your proposal.{" "}
@@ -255,14 +255,14 @@ export default function OrganizerForm({ onSubmitted }: Props) {
         <StepCard icon="upload" title="Upload your proposal — we'll fill in the rest">
           {reading ? (
             <div className="rounded-xl border border-line bg-canvas p-4">
-              <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+              <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
                 Reading your proposal…
               </p>
               <p className="mt-1 truncate text-[12px] text-ink-3">{file?.name}</p>
               <div className="mt-3 space-y-2">
                 {[92, 76, 84, 60].map((w) => (
-                  <div key={w} className="h-2.5 animate-pulse rounded bg-muted-soft" style={{ width: `${w}%` }} />
+                  <div key={w} className="h-2.5 rounded bg-muted-soft" style={{ width: `${w}%` }} />
                 ))}
               </div>
             </div>
@@ -276,7 +276,7 @@ export default function OrganizerForm({ onSubmitted }: Props) {
               <span className="grid h-12 w-12 place-items-center rounded-full bg-surface text-brand shadow-soft">
                 <Icon name={file ? "check-circle" : "upload"} size={22} />
               </span>
-              <span className="text-[14px] font-semibold text-ink">
+              <span className="text-[14px] font-medium text-ink">
                 {file ? file.name : "Choose your proposal PDF"}
               </span>
               <span className="text-[12px] text-ink-3">
@@ -284,7 +284,7 @@ export default function OrganizerForm({ onSubmitted }: Props) {
                   ? "Uploaded — your answers are kept if you change it"
                   : "We read it and fill in the form. You check the details next."}
               </span>
-              <span className="mt-1 inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-semibold text-white">
+              <span className="mt-1 inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white">
                 {file ? "Change file" : "Browse"}
               </span>
               <input
@@ -298,9 +298,6 @@ export default function OrganizerForm({ onSubmitted }: Props) {
               />
             </label>
           )}
-          <p className="text-[11.5px] text-ink-4">
-            The Grab partnership team reads your PDF alongside the answers.
-          </p>
         </StepCard>
       )}
 
@@ -351,10 +348,9 @@ export default function OrganizerForm({ onSubmitted }: Props) {
         <StepCard
           icon="ticket"
           title="What do you need from Grab?"
-          blurb="Grab usually sponsors in kind — ride promo codes for your guests."
         >
           <div>
-            <p className="text-[12px] font-semibold text-ink-2">Grab service</p>
+            <p className="text-[12px] font-medium text-ink-2">Grab service</p>
             <div className="mt-1.5 grid grid-cols-3 gap-2">
               {serviceOptions.map((o) => {
                 const on = service === o.id;
@@ -366,16 +362,16 @@ export default function OrganizerForm({ onSubmitted }: Props) {
                     aria-pressed={on}
                     onClick={() => setService(o.id)}
                     className={cn(
-                      "flex flex-col items-center gap-1 rounded-xl border px-2 py-2.5 text-[12.5px] transition-colors",
+                      "flex flex-col items-center gap-1 rounded-xl border px-2 py-2.5 text-[13px] transition-colors",
                       on
-                        ? "border-brand bg-brand-soft font-semibold text-brand-dark"
+                        ? "border-brand bg-brand-soft font-medium text-brand-dark"
                         : "border-line bg-surface text-ink-2",
                       !o.live && "cursor-not-allowed bg-canvas text-ink-4"
                     )}
                   >
                     <Icon name={o.icon} size={18} />
                     {o.label}
-                    {!o.live && <span className="text-[10px] font-medium">Coming later</span>}
+                    {!o.live && <span className="text-[11px] font-medium">Coming later</span>}
                   </button>
                 );
               })}
@@ -402,7 +398,6 @@ export default function OrganizerForm({ onSubmitted }: Props) {
         <StepCard
           icon="handshake"
           title="What does Grab get back?"
-          blurb="This is what Grab weighs most — where your guests will see Grab."
         >
           <MultiSelect
             label="Visibility you can offer"
@@ -416,7 +411,6 @@ export default function OrganizerForm({ onSubmitted }: Props) {
             <Select
               label="Where would the booth go?"
               placeholder="Choose a spot"
-              help="Guests must walk past it — the entrance works best."
               options={boothOptions}
               value={boothSpot}
               onChange={setBoothSpot}
@@ -429,7 +423,6 @@ export default function OrganizerForm({ onSubmitted }: Props) {
             value={offerNote}
             onChange={setOfferNote}
             placeholder="Anything else you can offer Grab?"
-            help="A post to your followers, first call on your next event."
           />
           <Field
             label="Your email"
@@ -437,7 +430,6 @@ export default function OrganizerForm({ onSubmitted }: Props) {
             value={email}
             onChange={setEmail}
             placeholder="name@organizer.com"
-            help="From your account. Grab replies here and in Messages."
           />
         </StepCard>
       )}
@@ -492,7 +484,7 @@ function StepCard({
           <Icon name={icon} size={18} />
         </div>
         <div className="min-w-0">
-          <h3 className="text-[15px] font-bold leading-tight text-ink">{title}</h3>
+          <h3 className="text-[15px] font-medium leading-tight text-ink">{title}</h3>
           {blurb && (
             <p className="mt-0.5 text-[12px] leading-relaxed text-ink-3">{blurb}</p>
           )}
@@ -529,7 +521,7 @@ function Select({
 }) {
   return (
     <label className="block">
-      <span className="text-[12px] font-semibold text-ink-2">{label}</span>
+      <span className="text-[12px] font-medium text-ink-2">{label}</span>
       <div className="relative mt-1.5">
         <select
           value={value}
@@ -565,7 +557,7 @@ function Select({
 function MissingNote({ show }: { show?: boolean }) {
   if (!show) return null;
   return (
-    <span className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-warn">
+    <span className="mt-1 flex items-center gap-1 text-[11px] font-medium text-warn">
       <Icon name="info" size={11} />
       Not found in your PDF — please add
     </span>
@@ -620,7 +612,7 @@ function MultiSelect({
 
   return (
     <div ref={box}>
-      <p className="text-[12px] font-semibold text-ink-2">
+      <p className="text-[12px] font-medium text-ink-2">
         {label}
         {optional && <span className="ml-1.5 font-normal text-ink-4">optional</span>}
       </p>
@@ -779,7 +771,7 @@ function DateRange({
   return (
     <div ref={box}>
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[12px] font-semibold text-ink-2">When is it?</p>
+        <p className="text-[12px] font-medium text-ink-2">When is it?</p>
         {start && (
           <span className="text-[11px] text-ink-4">{days > 1 ? `${days} days` : "1 day"}</span>
         )}
@@ -820,7 +812,7 @@ function DateRange({
               >
                 <Icon name="arrow-left" size={16} />
               </button>
-              <span className="text-[13px] font-semibold text-ink">
+              <span className="text-[13px] font-medium text-ink">
                 {view.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}
               </span>
               <button
@@ -837,7 +829,7 @@ function DateRange({
               {WEEKDAYS.map((d, i) => (
                 <span
                   key={i}
-                  className="py-1 text-center text-[10px] font-semibold uppercase text-ink-4"
+                  className="py-1 text-center text-[11px] font-medium text-ink-4"
                 >
                   {d}
                 </span>
@@ -875,7 +867,7 @@ function DateRange({
                     )}
                   >
                     {isStart || isEnd ? (
-                      <span className="absolute inset-0.5 flex items-center justify-center rounded-lg bg-brand font-semibold text-white">
+                      <span className="absolute inset-0.5 flex items-center justify-center rounded-lg bg-brand font-medium text-white">
                         {cell.getDate()}
                       </span>
                     ) : (
@@ -894,7 +886,7 @@ function DateRange({
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  className="shrink-0 rounded-lg px-2 py-1 text-[12px] font-semibold text-brand transition-colors hover:bg-brand-soft"
+                  className="shrink-0 rounded-lg px-2 py-1 text-[12px] font-medium text-brand transition-colors hover:bg-brand-soft"
                 >
                   {picking ? "Just one day" : "Done"}
                 </button>
@@ -904,9 +896,6 @@ function DateRange({
         )}
       </div>
 
-      <p className="mt-1 text-[11px] text-ink-4">
-        {start ? "Tap to change" : "One day or several — tap to pick."}
-      </p>
     </div>
   );
 }
@@ -931,7 +920,7 @@ function TextArea({
 }) {
   return (
     <label className="block">
-      <span className="text-[12px] font-semibold text-ink-2">
+      <span className="text-[12px] font-medium text-ink-2">
         {label}
         {optional && <span className="ml-1.5 font-normal text-ink-4">optional</span>}
       </span>
@@ -970,7 +959,7 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="text-[12px] font-semibold text-ink-2">
+      <span className="text-[12px] font-medium text-ink-2">
         {label}
         {optional && <span className="ml-1.5 font-normal text-ink-4">optional</span>}
       </span>

@@ -68,10 +68,10 @@ export default function OrganizerPortal({ onBackToApp }: { onBackToApp: () => vo
     <div className="flex h-full flex-col bg-canvas">
       {/* Opened from the Grab app — but it is a website, and says so. */}
       <div className="shrink-0 bg-[#10231a] text-white">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-1.5 text-[11.5px] sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-1.5 text-[12px] sm:px-6">
           <button
             onClick={onBackToApp}
-            className="inline-flex items-center gap-1 font-semibold text-white/90 hover:text-white"
+            className="inline-flex items-center gap-1 font-medium text-white/90 hover:text-white"
           >
             <Icon name="arrow-left" size={13} />
             Back to Grab app
@@ -88,11 +88,11 @@ export default function OrganizerPortal({ onBackToApp }: { onBackToApp: () => vo
           <div className="flex items-center gap-3 pb-2 pt-3">
             <img src={grabLogo} alt="Grab" className="h-[18px] w-auto shrink-0" />
             <div className="min-w-0 leading-tight">
-              <p className="truncate text-[14px] font-bold text-ink">Event Partner Portal</p>
+              <p className="truncate text-[14px] font-medium text-ink">Event Partner Portal</p>
               <p className="truncate text-[11px] text-ink-3">operated by EventDesk</p>
             </div>
             <span className="ml-auto hidden items-center gap-2 rounded-full border border-line px-2.5 py-1 text-[12px] text-ink-2 sm:inline-flex">
-              <span className="grid h-5 w-5 place-items-center rounded-full bg-info-soft text-[10px] font-bold text-info">
+              <span className="grid h-5 w-5 place-items-center rounded-full bg-info-soft text-[11px] font-medium text-info">
                 BS
               </span>
               Brightstage Events
@@ -118,7 +118,7 @@ export default function OrganizerPortal({ onBackToApp }: { onBackToApp: () => vo
                   <Icon name={t.icon} size={15} />
                   {t.label}
                   {!!count && (
-                    <span className="tnum grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[10px] font-bold text-white">
+                    <span className="tnum grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[11px] font-medium text-white">
                       {count}
                     </span>
                   )}
@@ -173,10 +173,9 @@ function Submitted({ onMine, onAnother }: { onMine: () => void; onAnother: () =>
       <div className="animate-rise grid h-16 w-16 place-items-center rounded-full bg-brand-soft text-brand">
         <Icon name="check-circle" size={32} />
       </div>
-      <h2 className="mt-4 text-lg font-bold text-ink">Proposal submitted</h2>
+      <h2 className="mt-4 text-lg font-medium text-ink">Proposal submitted</h2>
       <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-ink-3">
-        The Grab partnership team will review it and send you an offer here. You can accept it or
-        propose changes.
+        Grab will reply here with an offer
       </p>
       <div className="mt-5 flex w-full max-w-xs flex-col gap-2">
         <Button block icon="chart" onClick={onMine}>

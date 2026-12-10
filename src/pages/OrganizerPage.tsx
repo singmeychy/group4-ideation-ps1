@@ -5,7 +5,7 @@ import OrganizerPortal from "../components/OrganizerPortal";
 
 /**
  * The organizer starts where they already are — the Grab app — and the
- * "Partner with Grab" tile opens the Event Partner Portal: a third-party web
+ * "Partnership" tile opens the Event Partner Portal: a third-party web
  * portal (operated by EventDesk) that fills the screen like any website.
  */
 export default function OrganizerPage() {

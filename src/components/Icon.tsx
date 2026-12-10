@@ -37,7 +37,9 @@ export type IconName =
   | "upload"
   | "refresh"
   | "info"
-  | "external";
+  | "external"
+  | "calculator"
+  | "filter";
 
 /**
  * One stroke-based icon set for the whole prototype, so nothing falls back
@@ -92,6 +94,9 @@ const paths: Record<IconName, string> = {
   refresh: "M20 11a8 8 0 10-2.3 5.7M20 5v6h-6",
   info: "M12 11v5M12 8h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
   external: "M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2h4",
+  filter: "M4 6h16M7 12h10M10 18h4",
+  calculator:
+    "M7 3h10a2 2 0 012 2v14a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2zM8 6.5h8v3H8v-3zM8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01",
 };
 
 interface Props extends Omit<SVGProps<SVGSVGElement>, "name"> {

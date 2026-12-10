@@ -16,7 +16,7 @@ const OPENERS = [
   (name: string) => `Thanks for sending us ${name}. We'd like to support it — here is our offer.`,
   (name: string) =>
     `Thank you for thinking of Grab for ${name}. We've reviewed your proposal and would like to offer the following.`,
-  (name: string) => `Great to hear about ${name}! Here's what Grab can put in, and what we'd ask in return.`,
+  (name: string) => `Thanks for sending ${name}. Here's what Grab can put in, and what we'd ask in return.`,
 ];
 
 const CLOSERS = [

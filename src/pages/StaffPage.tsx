@@ -1,17 +1,16 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useProposals } from "../context/proposalStore";
-import { meritValue } from "../lib/valuation";
-import { inReview, staffStatus } from "../lib/status";
-import { formatDates } from "../lib/dates";
-import { daysWaiting, proposalRef } from "../lib/partner";
-import { usd } from "../lib/promo";
-import type { Proposal } from "../types/proposal";
+import { inReview, queueStage, staffStatus, type QueueStage } from "../lib/status";
+import { countdown, daysUntil, eventOver, formatDates } from "../lib/dates";
+import { proposalRef } from "../lib/partner";
+import type { OfferTerms, Proposal } from "../types/proposal";
 import ProposalDetail from "../components/ProposalDetail";
 import StaffNav, { type StaffSection } from "../components/StaffNav";
 import StaffOverview from "../components/StaffOverview";
 import StaffApprovals from "../components/StaffApprovals";
 import StaffAgreements from "../components/StaffAgreements";
 import StaffBudget from "../components/StaffBudget";
+import StaffCalculator from "../components/StaffCalculator";
 import StaffScoring from "../components/StaffScoring";
 import StaffMessages from "../components/StaffMessages";
 import Icon from "../components/Icon";
@@ -24,6 +23,9 @@ export default function StaffPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [agreementId, setAgreementId] = useState<string | null>(null);
+  const [calcId, setCalcId] = useState<string | null>(null);
+  // Offers as set in the Offer builder, by proposal — what "Send offer" sends.
+  const [drafts, setDrafts] = useState<Record<string, OfferTerms>>({});
 
   const count = (fn: (p: Proposal) => boolean) => proposals.filter(fn).length;
 
@@ -37,6 +39,11 @@ export default function StaffPage() {
     setSection("messages");
   }
 
+  function openCalculator(id: string) {
+    setCalcId(id);
+    setSection("calculator");
+  }
+
   function openAgreement(id: string) {
     setAgreementId(id);
     setSection("agreements");
@@ -46,7 +53,11 @@ export default function StaffPage() {
     <div className="flex h-full flex-col sm:flex-row">
       <StaffNav
         section={section}
-        onChange={setSection}
+        onChange={(s) => {
+          // The sidebar always opens Offers on its list.
+          if (s === "calculator") setCalcId(null);
+          setSection(s);
+        }}
         counts={{
           proposals: count((p) => inReview(p.status)),
           approvals: count((p) => p.status === "pending_approval"),
@@ -65,6 +76,8 @@ export default function StaffPage() {
               selectedId={selectedId}
               onSelect={setSelectedId}
               onOpenChat={openThread}
+              drafts={drafts}
+              onOpenCalculator={openCalculator}
               onOpenSection={(s) => {
                 if (s === "agreements" && selectedId) openAgreement(selectedId);
                 else setSection(s);
@@ -84,6 +97,22 @@ export default function StaffPage() {
             <StaffMessages threadId={threadId} onSelect={setThreadId} />
           )}
 
+          {section === "calculator" && (
+            <StaffCalculator
+              pickedId={calcId}
+              onPick={setCalcId}
+              drafts={drafts}
+              onDraft={(id, terms) =>
+                setDrafts((d) => {
+                  const next = { ...d };
+                  if (terms) next[id] = terms;
+                  else delete next[id];
+                  return next;
+                })
+              }
+              onOpenProposal={openProposal}
+            />
+          )}
           {section === "budget" && <StaffBudget onOpenProposal={openProposal} />}
           {section === "model" && <StaffScoring />}
         </div>
@@ -95,38 +124,27 @@ export default function StaffPage() {
 /* ----------------------------------------------------------- Proposals */
 
 /** The slices a reviewer works in: the open queue first, history after. */
-type Filter = "review" | "offer" | "approval" | "agreement" | "signed" | "declined" | "all";
+type Filter = QueueStage | "all";
 
 const FILTERS: { id: Filter; label: string }[] = [
-  { id: "review", label: "To review" },
-  { id: "offer", label: "Offer sent" },
-  { id: "approval", label: "Awaiting approval" },
-  { id: "agreement", label: "Agreement" },
-  { id: "signed", label: "Signed" },
-  { id: "declined", label: "Declined" },
   { id: "all", label: "All" },
+  { id: "new", label: "New" },
+  { id: "review", label: "In review" },
+  { id: "closed", label: "Closed" },
 ];
 
-function matches(p: Proposal, f: Filter): boolean {
-  switch (f) {
-    case "all":
-      return true;
-    case "review":
-      return inReview(p.status);
-    case "offer":
-      return p.status === "offer_sent";
-    case "approval":
-      return p.status === "offer_accepted" || p.status === "pending_approval";
-    case "agreement":
-      return p.status === "approved" || p.status === "agreement_sent";
-    case "signed":
-      return p.status === "signed";
-    case "declined":
-      return p.status === "declined";
-  }
-}
+const matches = (p: Proposal, f: Filter) => f === "all" || queueStage(p.status) === f;
 
-type Sort = "waiting" | "value";
+type Sort = "soonest" | "latest" | "az" | "za" | "newest" | "waiting";
+
+const SORTS: { id: Sort; label: string }[] = [
+  { id: "soonest", label: "Event date, soonest" },
+  { id: "latest", label: "Event date, latest" },
+  { id: "az", label: "Name A–Z" },
+  { id: "za", label: "Name Z–A" },
+  { id: "newest", label: "Newest submitted" },
+  { id: "waiting", label: "Waiting longest" },
+];
 
 /**
  * The queue owns the full width; reviewing one proposal happens in a drawer
@@ -136,27 +154,43 @@ function ProposalsSection({
   selectedId,
   onSelect,
   onOpenChat,
+  drafts,
+  onOpenCalculator,
   onOpenSection,
 }: {
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onOpenChat: (proposalId: string) => void;
+  drafts: Record<string, OfferTerms>;
+  onOpenCalculator: (proposalId: string) => void;
   onOpenSection: (section: StaffSection) => void;
 }) {
-  const { proposals, scoring, pastDeals } = useProposals();
-  const [filter, setFilter] = useState<Filter>("review");
-  const [sort, setSort] = useState<Sort>("waiting");
+  const { proposals } = useProposals();
+  const [filter, setFilter] = useState<Filter>("all");
+  const [sort, setSort] = useState<Sort>("soonest");
   const [query, setQuery] = useState("");
   const [done, setDone] = useState<{ name: string; outcome: "sent" | "declined" } | null>(null);
 
-  // Value is a working estimate for open proposals and the agreed figure
-  // once an offer has gone out.
-  const valueOf = (p: Proposal) =>
-    p.offer?.value ?? meritValue(p, pastDeals, scoring).mid;
-
-  const sorted = [...proposals].sort((a, b) =>
-    sort === "waiting" ? a.submittedAt - b.submittedAt : valueOf(b) - valueOf(a)
-  );
+  // Soonest: upcoming events by start date, finished ones after them.
+  const soon = (p: Proposal) =>
+    eventOver(p.date, p.endDate) ? 1e6 - daysUntil(p.date) : daysUntil(p.date);
+  const byName = (a: Proposal, b: Proposal) => a.eventName.localeCompare(b.eventName);
+  const sorted = [...proposals].sort((a, b) => {
+    switch (sort) {
+      case "soonest":
+        return soon(a) - soon(b);
+      case "latest":
+        return b.date.localeCompare(a.date);
+      case "az":
+        return byName(a, b);
+      case "za":
+        return byName(b, a);
+      case "newest":
+        return b.submittedAt - a.submittedAt;
+      case "waiting":
+        return a.submittedAt - b.submittedAt;
+    }
+  });
 
   const q = query.trim().toLowerCase();
   const list = sorted
@@ -183,40 +217,12 @@ function ProposalsSection({
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-ink">Proposals</h2>
-          <p className="mt-0.5 text-[13px] text-ink-3">
-            {proposals.length} submitted ·{" "}
-            {sort === "waiting" ? "waiting longest first" : "highest estimated value first"}
-          </p>
-        </div>
-        <div
-          role="radiogroup"
-          aria-label="Sort proposals"
-          className="flex items-center gap-1 rounded-xl bg-muted-soft p-1 text-[12px] font-semibold"
-        >
-          {(
-            [
-              { id: "waiting", label: "Waiting longest" },
-              { id: "value", label: "Est. value" },
-            ] as const
-          ).map((s) => (
-            <button
-              key={s.id}
-              role="radio"
-              aria-checked={sort === s.id}
-              onClick={() => setSort(s.id)}
-              className={cn(
-                "rounded-lg px-2.5 py-1.5 transition-colors",
-                sort === s.id ? "bg-surface text-ink shadow-soft" : "text-ink-3 hover:text-ink"
-              )}
-            >
-              {s.label}
-            </button>
-          ))}
+          <h2 className="text-xl font-medium text-ink">Proposals</h2>
         </div>
       </div>
 
-      <label className="relative block">
+      <div className="flex items-stretch gap-2">
+      <label className="relative block min-w-0 flex-1">
         <Icon
           name="search"
           size={15}
@@ -232,6 +238,8 @@ function ProposalsSection({
           className="w-full rounded-xl border border-line bg-surface py-2 pl-9 pr-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-brand"
         />
       </label>
+        <SortMenu value={sort} onChange={setSort} />
+      </div>
 
       <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
         {FILTERS.map((f) => {
@@ -246,7 +254,7 @@ function ProposalsSection({
                 setDone(null);
               }}
               className={cn(
-                "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-medium transition-colors",
+                "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors",
                 on
                   ? "border-brand bg-brand text-white"
                   : "border-line bg-surface text-ink-2 hover:border-ink-4"
@@ -266,33 +274,22 @@ function ProposalsSection({
       {list.length === 0 ? (
         <Card className="p-8 text-center">
           <Icon name="check-circle" size={22} className="mx-auto text-brand" />
-          <p className="mt-2 text-[13px] font-semibold text-ink-2">Nothing here</p>
-          <p className="mt-0.5 text-[11.5px] text-ink-4">No proposals in this view.</p>
+          <p className="mt-2 text-[13px] font-medium text-ink-2">Nothing here</p>
         </Card>
       ) : (
         <Card className="overflow-hidden">
-          <div className="hidden items-center gap-3 border-b border-line bg-canvas px-4 py-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-ink-4 lg:flex">
+          <div className="hidden items-center gap-3 border-b border-line bg-canvas px-4 py-1.5 text-[11px] font-medium text-ink-4 lg:flex">
             <div className={cn("grid min-w-0 flex-1 items-center gap-3", GRID)}>
               <span>Event</span>
-              <span>Date</span>
-              <span>Location</span>
-              <span>Guests</span>
-              <button
-                onClick={() => setSort(sort === "value" ? "waiting" : "value")}
-                className="flex items-center gap-1 text-left uppercase hover:text-ink-2"
-              >
-                Est. value
-                {sort === "value" && <Icon name="chevron-down" size={11} />}
-              </button>
               <span>Status</span>
+              <button
+                onClick={() => setSort("soonest")}
+                className="flex items-center gap-1 text-left hover:text-ink-2"
+              >
+                Starts in
+                {sort === "soonest" && <Icon name="chevron-down" size={11} />}
+              </button>
             </div>
-            <button
-              onClick={() => setSort("waiting")}
-              className="flex w-10 shrink-0 items-center justify-end gap-0.5 uppercase hover:text-ink-2"
-            >
-              {sort === "waiting" && <Icon name="chevron-down" size={11} />}
-              Wait
-            </button>
           </div>
 
           <div className="divide-y divide-line">
@@ -300,7 +297,6 @@ function ProposalsSection({
               <QueueRow
                 key={p.id}
                 proposal={p}
-                value={valueOf(p)}
                 active={p.id === selectedId}
                 onSelect={onSelect}
               />
@@ -323,7 +319,7 @@ function ProposalsSection({
             >
               <Icon name="arrow-left" size={17} />
             </button>
-            <span className="tnum text-[12.5px] font-semibold text-ink-2">
+            <span className="tnum text-[13px] font-medium text-ink-2">
               {index >= 0 ? `${index + 1} of ${list.length}` : "Review"}
             </span>
             <button
@@ -347,6 +343,8 @@ function ProposalsSection({
             key={selected.id}
             proposal={selected}
             onOpenChat={() => onOpenChat(selected.id)}
+            draft={drafts[selected.id]}
+            onOpenCalculator={() => onOpenCalculator(selected.id)}
             onOpenSection={onOpenSection}
             onDecided={(outcome) => advance(selected, outcome)}
           />
@@ -356,8 +354,7 @@ function ProposalsSection({
   );
 }
 
-const GRID =
-  "lg:grid-cols-[minmax(0,1.7fr)_minmax(0,0.95fr)_minmax(0,1.2fr)_72px_88px_minmax(0,1.1fr)]";
+const GRID = "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]";
 
 /* -------------------------------------------------------- DecisionNote */
 
@@ -375,8 +372,8 @@ function DecisionNote({
         size={16}
         className="shrink-0 text-ink-3"
       />
-      <p className="min-w-0 flex-1 text-[12.5px] text-ink-2">
-        <span className="font-semibold">{done.name}</span>{" "}
+      <p className="min-w-0 flex-1 text-[13px] text-ink-2">
+        <span className="font-medium">{done.name}</span>{" "}
         {done.outcome === "sent" ? "— offer sent to the organizer" : "declined"}
       </p>
       <button
@@ -392,86 +389,115 @@ function DecisionNote({
 
 /* ------------------------------------------------------------ QueueRow */
 
-/** One proposal on one line: who, when, where, size, value, stage, age. */
+/** One proposal on one line: the event, where it stands, and how soon it is. */
 function QueueRow({
   proposal,
-  value,
   active,
   onSelect,
 }: {
   proposal: Proposal;
-  value: number;
   active: boolean;
   onSelect: (id: string) => void;
 }) {
-  const status = staffStatus[proposal.status];
-  const waiting = daysWaiting(proposal);
-  const open = inReview(proposal.status);
-  const overdue = waiting >= 7 && open;
-  const reading = open && !proposal.scores;
+  const stage = staffStatus[proposal.status];
+  const when = countdown(proposal.date, proposal.endDate);
 
   return (
     <button
       onClick={() => onSelect(proposal.id)}
       aria-label={`Review ${proposal.eventName}`}
       className={cn(
-        "flex w-full items-start gap-3 px-4 py-2.5 text-left transition-colors lg:items-center",
+        "flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors",
         active ? "bg-brand-soft/60" : "hover:bg-muted-soft/50"
       )}
     >
-      <div className={cn("grid min-w-0 flex-1 gap-0.5 lg:items-center lg:gap-3", GRID)}>
-        <div className="min-w-0 pr-10 lg:pr-0">
-          <p className="truncate text-[13.5px] font-semibold leading-snug text-ink">
+      <div className={cn("grid min-w-0 flex-1 gap-1.5 lg:items-center lg:gap-3", GRID)}>
+        <div className="min-w-0">
+          <p className="truncate text-[14px] font-medium leading-snug text-ink">
             {proposal.eventName}
           </p>
-          <p className="truncate text-[11.5px] text-ink-3">{proposal.contactEmail}</p>
+          <p className="truncate text-[12px] text-ink-3">
+            {proposal.contactEmail}
+          </p>
         </div>
 
-        <div className="flex min-w-0 items-baseline gap-1.5 lg:contents">
-          <p className="tnum shrink-0 truncate text-[12px] font-semibold text-ink-2">
+        <div className="min-w-0">
+          <Badge tone={stage.tone}>{stage.label}</Badge>
+          {proposal.status === "submitted" && (
+            <p className="mt-0.5 text-[12px] text-ink-4">Not opened</p>
+          )}
+        </div>
+
+        <div className="min-w-0">
+          <p
+            className={cn(
+              "tnum text-[13px] font-medium",
+              when.tone === "soon" ? "text-warn" : when.tone === "past" ? "text-ink-4" : "text-ink"
+            )}
+          >
+            {when.label}
+          </p>
+          <p className="tnum truncate text-[12px] text-ink-4">
             {formatDates(proposal.date, proposal.endDate)}
           </p>
-          <span className="shrink-0 text-ink-4 lg:hidden">·</span>
-          <p className="min-w-0 truncate text-[12px] font-semibold text-ink-2">
-            {proposal.location}
-          </p>
-        </div>
-
-        <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 lg:mt-0 lg:contents">
-          <p className="tnum text-[12px] text-ink-2">
-            {proposal.audienceSize.toLocaleString()}
-            <span className="text-ink-4 lg:hidden"> guests</span>
-          </p>
-          <p className="tnum text-[12.5px] font-semibold text-ink">
-            {reading ? (
-              <span
-                title="The AI is still reading this proposal"
-                className="inline-block h-2 w-2 animate-pulse rounded-full bg-info"
-              />
-            ) : (
-              <>
-                {usd(value)}
-                {!proposal.offer && <span className="ml-0.5 text-[10.5px] font-normal text-ink-4">est.</span>}
-              </>
-            )}
-          </p>
-          <div className="flex min-w-0 items-center gap-1.5">
-            <Badge tone={status.tone}>{status.label}</Badge>
-            {open && !proposal.deckReadAt && (
-              <span title="Deck not opened yet" className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
-            )}
-          </div>
         </div>
       </div>
+    </button>
+  );
+}
 
-      <span
+/* ------------------------------------------------------------ SortMenu */
+
+function SortMenu({ value, onChange }: { value: Sort; onChange: (sort: Sort) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  // A click anywhere else closes it, like a native menu.
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+
+  return (
+    <div ref={box} className="relative flex shrink-0">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
         className={cn(
-          "tnum w-10 shrink-0 text-right text-[11.5px] font-medium",
-          overdue ? "text-warn" : "text-ink-4"
+          "inline-flex items-center gap-2 rounded-xl border bg-surface px-3.5 text-[13px] font-medium transition-colors",
+          open ? "border-brand text-ink" : "border-line text-ink-2 hover:border-ink-4"
         )}
       >
-        {waiting}d
-      </span>
-    </button>
+        <Icon name="filter" size={16} className="text-ink-3" />
+        Sort
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="animate-rise absolute right-0 top-full z-20 mt-1.5 w-56 rounded-xl border border-line bg-surface p-1 shadow-float"
+        >
+          {SORTS.map((s) => (
+            <button
+              key={s.id}
+              role="menuitemradio"
+              aria-checked={value === s.id}
+              onClick={() => {
+                onChange(s.id);
+                setOpen(false);
+              }}
+              className="flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left text-[13px] text-ink-2 transition-colors hover:bg-canvas"
+            >
+              <span className="min-w-0 flex-1">{s.label}</span>
+              {value === s.id && <Icon name="check" size={15} className="text-brand-dark" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

@@ -10,23 +10,12 @@ import {
   weightPercents,
   withPercents,
 } from "../lib/scoring";
-import type { PartnerKind, Scores } from "../types/proposal";
+import type { PartnerKind } from "../types/proposal";
 import { PARTNER_KINDS } from "../lib/partner";
 import { dealUseRate } from "../data/pastDeals";
 import Icon, { type IconName } from "./Icon";
 import { Button, Card, Meter, SectionTitle, Stat } from "./ui";
 import { cn } from "../lib/cn";
-
-const what: Record<keyof Scores, string> = {
-  audienceFit:
-    "How closely the guests match Grab's riders. Students and young professionals count most — they stay with Grab the longest.",
-  ridePotential:
-    "How likely guests are to need a ride there and back, from the kind of event and how many are coming.",
-  visibility:
-    "Where guests will actually see Grab: a booth (and where it stands), logo, banner, stickers, a stage mention, a social post.",
-  mutualBenefit: "What the organizer asks for, weighed against the reach and visibility that come back.",
-  longTerm: "Whether Grab can lock this in: how often the partner runs events.",
-};
 
 const steps: { icon: IconName; title: string; text: string }[] = [
   {
@@ -85,21 +74,16 @@ export default function StaffScoring() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-xl font-bold text-ink">Value model</h2>
-        <p className="mt-0.5 text-[13px] text-ink-3">
-          How the AI estimates what a proposal merits and sizes the promo scheme. It recommends the
-          offer — people make every decision.
-        </p>
+        <h2 className="text-xl font-medium text-ink">Value model</h2>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Stat icon="clipboard" label="Past deals learned from" value={pastDeals.length} note="value per guest" />
-        <Stat icon="chart" label="With reported results" value={reported.length} note="teach the use rate" />
+        <Stat icon="clipboard" label="Past deals learned from" value={pastDeals.length} />
+        <Stat icon="chart" label="With reported results" value={reported.length} />
         <Stat
           icon="refresh"
           label="Added from this portal"
           value={fromPortal}
-          note="results entered on signed deals"
         />
       </div>
 
@@ -111,11 +95,10 @@ export default function StaffScoring() {
               <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-soft text-brand-dark">
                 <Icon name={s.icon} size={16} />
               </span>
-              <p className="mt-2 text-[13px] font-semibold text-ink">
+              <p className="mt-2 text-[13px] font-medium text-ink">
                 <span className="tnum mr-1.5 text-ink-4">{i + 1}</span>
                 {s.title}
               </p>
-              <p className="mt-1 text-[12px] leading-snug text-ink-3">{s.text}</p>
             </div>
           ))}
         </Card>
@@ -133,7 +116,7 @@ export default function StaffScoring() {
                     {r.n} deal{r.n === 1 ? "" : "s"}
                   </span>
                 </span>
-                <span className="tnum font-semibold text-ink">{Math.round(r.rate! * 100)}%</span>
+                <span className="tnum font-medium text-ink">{Math.round(r.rate! * 100)}%</span>
               </div>
               <Meter value={r.rate! * 100} />
             </div>
@@ -144,21 +127,18 @@ export default function StaffScoring() {
       <section>
         <SectionTitle
           hint={
-            <span className={cn("tnum font-semibold", total === 100 ? "text-brand-dark" : "text-danger")}>
+            <span className={cn("tnum font-medium", total === 100 ? "text-brand-dark" : "text-danger")}>
               {total}% of 100%
             </span>
           }
         >
           Criteria weights
         </SectionTitle>
-        <p className="-mt-1 mb-2 text-[12px] text-ink-3">
-          Starting weights, replaced as real results come in.
-        </p>
         <Card className="divide-y divide-line">
           {WEIGHT_KEYS.map((key) => (
             <div key={key} className="p-4">
               <div className="flex items-center justify-between gap-3">
-                <p className="text-[13px] font-semibold text-ink">{SCORE_LABELS[key]}</p>
+                <p className="text-[13px] font-medium text-ink">{SCORE_LABELS[key]}</p>
                 <div className="flex shrink-0 items-center gap-1.5">
                   <input
                     type="number"
@@ -171,9 +151,9 @@ export default function StaffScoring() {
                         [key]: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
                       }))
                     }
-                    className="tnum h-9 w-16 rounded-lg border border-line bg-surface px-2 text-right text-[13px] font-semibold text-ink outline-none transition-colors focus:border-brand"
+                    className="tnum h-9 w-16 rounded-lg border border-line bg-surface px-2 text-right text-[13px] font-medium text-ink outline-none transition-colors focus:border-brand"
                   />
-                  <span className="text-[12px] font-semibold text-ink-3">%</span>
+                  <span className="text-[12px] font-medium text-ink-3">%</span>
                 </div>
               </div>
               <input
@@ -186,7 +166,6 @@ export default function StaffScoring() {
                 aria-label={`${SCORE_LABELS[key]} weight`}
                 className="mt-2.5 w-full accent-[var(--color-brand)]"
               />
-              <p className="mt-1.5 text-[12px] leading-snug text-ink-3">{what[key]}</p>
             </div>
           ))}
         </Card>

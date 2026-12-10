@@ -64,7 +64,7 @@ export default function ChatThread({ proposalId, as, tall, fill, quickReplies }:
         )}
       >
         {thread.length === 0 && (
-          <p className="mt-8 text-center text-[11.5px] text-ink-4">
+          <p className="mt-8 text-center text-[12px] text-ink-4">
             No messages yet — say hello.
           </p>
         )}
@@ -100,7 +100,7 @@ export default function ChatThread({ proposalId, as, tall, fill, quickReplies }:
                 <p className="whitespace-pre-line">{m.text}</p>
                 <p
                   className={cn(
-                    "tnum mt-1 text-[10px]",
+                    "tnum mt-1 text-[11px]",
                     mine ? "text-white/70" : "text-ink-4"
                   )}
                 >

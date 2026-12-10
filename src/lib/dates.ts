@@ -55,3 +55,22 @@ export const formatDay = (time: number) =>
 /** True once the event's last day is behind us. */
 export const eventOver = (start: string, end?: string) =>
   parse(end || start).getTime() < new Date(new Date().toDateString()).getTime();
+
+const today = () => new Date(new Date().toDateString());
+
+/** Whole days from today to the event's first day; negative once it began. */
+export const daysUntil = (start: string) =>
+  Math.round((parse(start).getTime() - today().getTime()) / 86_400_000);
+
+export type Countdown = { label: string; tone: "soon" | "later" | "past" };
+
+/** "In 12 days", "Tomorrow", "Today", "Happening now" or "Ended". */
+export function countdown(start: string, end?: string): Countdown {
+  if (!start) return { label: "No date", tone: "later" };
+  if (eventOver(start, end)) return { label: "Ended", tone: "past" };
+  const n = daysUntil(start);
+  if (n < 0) return { label: "Happening now", tone: "soon" };
+  if (n === 0) return { label: "Today", tone: "soon" };
+  if (n === 1) return { label: "Tomorrow", tone: "soon" };
+  return { label: `In ${n} days`, tone: n <= 14 ? "soon" : "later" };
+}

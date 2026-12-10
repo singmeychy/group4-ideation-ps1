@@ -1,7 +1,7 @@
 import { useProposals } from "../context/proposalStore";
 import type { Proposal } from "../types/proposal";
 import { meritValue } from "../lib/valuation";
-import { inReview, isCommitted, reachedAt, staffStatus } from "../lib/status";
+import { inReview, isCommitted, queueStage, reachedAt, staffStatus } from "../lib/status";
 import { PARTNER_KINDS, daysWaiting } from "../lib/partner";
 import { usd } from "../lib/promo";
 import Icon, { type IconName } from "./Icon";
@@ -14,18 +14,30 @@ interface Props {
   onOpenSection: (section: StaffSection) => void;
 }
 
-/** Stages in workflow order, for the pipeline. */
-const PIPELINE: { label: string; match: (p: Proposal) => boolean }[] = [
-  { label: "In review", match: (p) => inReview(p.status) },
-  { label: "Offer with organizer", match: (p) => p.status === "offer_sent" },
+type Match = (p: Proposal) => boolean;
+const is = (...statuses: Proposal["status"][]): Match => (p) => statuses.includes(p.status);
+
+/** The pipeline under the same three statuses as the Proposals list. */
+const PIPELINE: { label: string; match: Match; steps: { label: string; match: Match }[] }[] = [
+  { label: "New", match: is("submitted"), steps: [] },
   {
-    label: "Awaiting internal approval",
-    match: (p) => p.status === "pending_approval" || p.status === "offer_accepted",
+    label: "In review",
+    match: (p) => queueStage(p.status) === "review",
+    steps: [
+      { label: "Reviewing", match: is("in_review", "organizer_countered") },
+      { label: "Waiting on organizer", match: is("offer_sent") },
+      { label: "Grab approval", match: is("offer_accepted", "pending_approval") },
+      { label: "Agreement", match: is("approved", "agreement_sent") },
+    ],
   },
-  { label: "Agreement drafting", match: (p) => p.status === "approved" },
-  { label: "Out for signature", match: (p) => p.status === "agreement_sent" },
-  { label: "Signed", match: (p) => p.status === "signed" },
-  { label: "Declined", match: (p) => p.status === "declined" },
+  {
+    label: "Closed",
+    match: (p) => queueStage(p.status) === "closed",
+    steps: [
+      { label: "Signed", match: is("signed") },
+      { label: "Declined", match: is("declined") },
+    ],
+  },
 ];
 
 const thisMonth = (time?: number) => {
@@ -43,7 +55,9 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
   const approvals = proposals.filter(
     (p) => p.status === "pending_approval" || p.status === "offer_accepted"
   );
-  const signing = proposals.filter((p) => p.status === "agreement_sent");
+  const agreements = proposals.filter(
+    (p) => p.status === "approved" || p.status === "agreement_sent"
+  );
 
   const signed = proposals.filter((p) => p.status === "signed" && reachedAt(p, "signed"));
   const avgDays = signed.length
@@ -59,50 +73,41 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
     icon: IconName;
     label: string;
     value: string;
-    note: string;
     go?: StaffSection;
   }[] = [
     {
       icon: "clipboard",
-      label: "Waiting for review",
+      label: "To review",
       value: String(review.length),
-      note: review.length
-        ? `oldest ${Math.max(...review.map(daysWaiting))}d`
-        : "queue is clear",
       go: "proposals",
     },
     {
       icon: "send",
-      label: "Offers with organizers",
+      label: "Waiting on organizer",
       value: String(offers.length),
-      note: "waiting to accept or counter",
       go: "proposals",
     },
     {
       icon: "shield",
-      label: "Awaiting approval",
+      label: "Grab approval",
       value: String(approvals.length),
-      note: "internal sign-off",
       go: "approvals",
     },
     {
       icon: "pen",
-      label: "Out for signature",
-      value: String(signing.length),
-      note: "agreements sent",
+      label: "Agreement",
+      value: String(agreements.length),
       go: "agreements",
     },
     {
       icon: "clock",
       label: "Submission → signed",
       value: avgDays === null ? "—" : `${Math.round(avgDays)}d`,
-      note: `average across ${signed.length} signed`,
     },
     {
       icon: "wallet",
       label: "Committed this month",
       value: usd(committed),
-      note: "approved value",
       go: "budget",
     },
   ];
@@ -113,22 +118,18 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-xl font-bold text-ink">Overview</h2>
-        <p className="mt-0.5 text-[13px] text-ink-3">
-          Every event proposal from the portal, from first read to signed agreement.
-        </p>
+        <h2 className="text-xl font-medium text-ink">Overview</h2>
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
         {stats.map((s) => {
           const inner = (
             <>
-              <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-ink-4">
+              <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-4">
                 <Icon name={s.icon} size={13} />
                 {s.label}
               </p>
-              <p className="tnum mt-1 text-2xl font-bold text-ink">{s.value}</p>
-              <p className="mt-0.5 text-[11px] text-ink-4">{s.note}</p>
+              <p className="tnum mt-1 text-2xl font-medium text-ink">{s.value}</p>
             </>
           );
           return s.go ? (
@@ -150,17 +151,29 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
       <div className="grid min-w-0 gap-5 lg:grid-cols-2">
         <section>
           <SectionTitle hint={`${proposals.length} total`}>Pipeline</SectionTitle>
-          <Card className="space-y-3 p-4">
-            {PIPELINE.map((row) => {
-              const n = proposals.filter(row.match).length;
+          <Card className="divide-y divide-line">
+            {PIPELINE.map((group) => {
+              const n = proposals.filter(group.match).length;
               const pct = proposals.length ? (n / proposals.length) * 100 : 0;
               return (
-                <div key={row.label}>
-                  <div className="mb-1 flex items-baseline justify-between text-[12px]">
-                    <span className="text-ink-2">{row.label}</span>
-                    <span className="tnum font-semibold text-ink">{n}</span>
+                <div key={group.label} className="p-4">
+                  <div className="mb-1.5 flex items-baseline justify-between text-[13px]">
+                    <span className="font-medium text-ink">{group.label}</span>
+                    <span className="tnum font-medium text-ink">{n}</span>
                   </div>
                   <Meter value={pct} />
+                  {group.steps.length > 0 && (
+                    <ul className="mt-2.5 space-y-1.5 border-l border-line pl-3">
+                      {group.steps.map((step) => (
+                        <li key={step.label} className="flex items-baseline justify-between text-[13px]">
+                          <span className="text-ink-3">{step.label}</span>
+                          <span className="tnum text-ink-2">
+                            {proposals.filter(step.match).length}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               );
             })}
@@ -172,8 +185,7 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
           {queue.length === 0 ? (
             <Card className="p-6 text-center">
               <Icon name="check-circle" size={22} className="mx-auto text-brand" />
-              <p className="mt-2 text-[13px] font-semibold text-ink-2">Queue is clear</p>
-              <p className="mt-0.5 text-[11.5px] text-ink-4">Every proposal has an offer or a decision.</p>
+              <p className="mt-2 text-[13px] font-medium text-ink-2">Queue is clear</p>
             </Card>
           ) : (
             <Card className="divide-y divide-line">
@@ -186,12 +198,12 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
                     onClick={() => onOpenProposal(p.id)}
                     className="flex w-full items-center gap-3 p-3.5 text-left transition-colors hover:bg-canvas"
                   >
-                    <span className="tnum grid h-10 min-w-[58px] shrink-0 place-items-center rounded-xl bg-muted-soft px-2 text-[12.5px] font-bold text-ink-2">
+                    <span className="tnum grid h-10 min-w-[58px] shrink-0 place-items-center rounded-xl bg-muted-soft px-2 text-[13px] font-medium text-ink-2">
                       {est ? usd(est.mid) : "…"}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-semibold text-ink">{p.eventName}</span>
-                      <span className="block truncate text-[11.5px] text-ink-3">
+                      <span className="block truncate text-[13px] font-medium text-ink">{p.eventName}</span>
+                      <span className="block truncate text-[12px] text-ink-3">
                         {PARTNER_KINDS[p.partnerKind].short} · {p.audienceSize.toLocaleString()} guests
                       </span>
                     </span>
@@ -200,8 +212,8 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
                     )}
                     <span
                       className={cn(
-                        "shrink-0 whitespace-nowrap text-[11.5px]",
-                        waiting >= 7 ? "font-semibold text-warn" : "text-ink-4"
+                        "shrink-0 whitespace-nowrap text-[12px]",
+                        waiting >= 7 ? "font-medium text-warn" : "text-ink-4"
                       )}
                     >
                       {waiting}d

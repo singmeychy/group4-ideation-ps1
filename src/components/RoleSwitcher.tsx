@@ -20,13 +20,10 @@ export default function RoleSwitcher({ role, onChange }: Props) {
             className="h-[17px] w-auto shrink-0 sm:h-[19px]"
           />
           <div className="min-w-0 leading-tight">
-            <p className="truncate text-[13px] font-bold text-ink sm:text-sm">
+            <p className="truncate text-[13px] font-medium text-ink sm:text-sm">
               Event Partner Portal
             </p>
             {/* Decoration, and the first thing a narrow screen can spare. */}
-            <p className="hidden text-[11px] text-ink-3 sm:block">
-              Interactive prototype
-            </p>
           </div>
         </div>
 
@@ -44,15 +41,14 @@ export default function RoleSwitcher({ role, onChange }: Props) {
                 aria-selected={selected}
                 onClick={() => onChange(r.id)}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold transition-colors sm:px-3 sm:py-2 sm:text-[13px]",
+                  "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors sm:px-3 sm:py-2 sm:text-[13px]",
                   selected
                     ? "bg-surface text-brand-dark shadow-soft"
                     : "text-ink-3 hover:text-ink"
                 )}
               >
                 <Icon name={r.icon} size={14} className="shrink-0" />
-                <span className="sm:hidden">{r.short}</span>
-                <span className="hidden sm:inline">{r.label}</span>
+                {r.label}
               </button>
             );
           })}

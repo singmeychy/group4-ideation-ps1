@@ -40,19 +40,14 @@ export default function StaffApprovals({
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-xl font-bold text-ink">Approvals</h2>
-        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] text-ink-3">
-          <Icon name="shield" size={13} className="text-ink-4" />
-          Internal only. Accepted offers wait here for sign-off — the organizer sees “Grab is
-          finalising”.
-        </p>
+        <h2 className="text-xl font-medium text-ink">Approvals</h2>
       </div>
 
       {just && (
         <div className="animate-rise flex flex-wrap items-center gap-2 rounded-card border border-line bg-surface px-3.5 py-2.5 shadow-soft">
           <Icon name={just.approved ? "check-circle" : "arrow-left"} size={16} className="shrink-0 text-ink-3" />
-          <p className="min-w-0 flex-1 text-[12.5px] text-ink-2">
-            <span className="font-semibold">{just.name}</span>{" "}
+          <p className="min-w-0 flex-1 text-[13px] text-ink-2">
+            <span className="font-medium">{just.name}</span>{" "}
             {just.approved
               ? "approved — the AI drafted the agreement from the standard template."
               : "sent back to review."}
@@ -113,8 +108,8 @@ export default function StaffApprovals({
                 className="flex w-full items-center gap-3 p-3.5 text-left transition-colors hover:bg-canvas"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-semibold text-ink">{p.eventName}</span>
-                  <span className="block truncate text-[11.5px] text-ink-3">
+                  <span className="block truncate text-[13px] font-medium text-ink">{p.eventName}</span>
+                  <span className="block truncate text-[12px] text-ink-3">
                     {reachedAt(p, "approved") ? `Approved ${formatDay(reachedAt(p, "approved")!)} · ` : ""}
                     {usd(p.offer?.value ?? 0)}
                   </span>
@@ -164,15 +159,15 @@ function ApprovalCard({
     <Card className="p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <button onClick={onOpen} className="text-left text-[14px] font-semibold text-ink hover:underline">
+          <button onClick={onOpen} className="text-left text-[14px] font-medium text-ink hover:underline">
             {p.eventName}
           </button>
-          <p className="truncate text-[11.5px] text-ink-3">
+          <p className="truncate text-[12px] text-ink-3">
             {organizerDisplay(p.contactEmail)} · {formatDates(p.date, p.endDate)} ·{" "}
             {p.audienceSize.toLocaleString()} guests · {proposalRef(p.id)}
           </p>
         </div>
-        <span className="text-[11.5px] text-ink-4">
+        <span className="text-[12px] text-ink-4">
           Accepted {accepted ? formatDay(accepted) : ""} · round {offer.round}
         </span>
       </div>
@@ -184,7 +179,7 @@ function ApprovalCard({
         <Figure label="Expected use" value={`${Math.round(s.useRate * 100)}%`} />
       </div>
 
-      <div className="mt-3 grid gap-2 text-[12.5px] md:grid-cols-2">
+      <div className="mt-3 grid gap-2 text-[13px] md:grid-cols-2">
         <p className="flex items-start gap-1.5 text-ink-2">
           <Icon name="ticket" size={13} className="mt-0.5 shrink-0 text-ink-4" />
           <span>
@@ -203,7 +198,7 @@ function ApprovalCard({
 
       {sendingBack ? (
         <div className="mt-3 rounded-xl border border-line bg-canvas p-3">
-          <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-4">
+          <label className="block text-[11px] font-medium text-ink-4">
             Why it goes back (internal)
             <textarea
               autoFocus
@@ -243,8 +238,8 @@ function ApprovalCard({
 function Figure({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-line bg-canvas px-3 py-2">
-      <p className="text-[10.5px] font-semibold uppercase tracking-wide text-ink-4">{label}</p>
-      <p className="tnum mt-0.5 text-[15px] font-bold text-ink">{value}</p>
+      <p className="text-[11px] font-medium text-ink-4">{label}</p>
+      <p className="tnum mt-0.5 text-[15px] font-medium text-ink">{value}</p>
     </div>
   );
 }

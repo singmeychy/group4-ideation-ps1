@@ -10,13 +10,13 @@ export interface StatusView {
 /** How Grab's partnership team sees a proposal's state. */
 export const staffStatus: Record<ProposalStatus, StatusView> = {
   submitted: { label: "New", tone: "warn" },
-  in_review: { label: "In review", tone: "info" },
-  organizer_countered: { label: "Countered · back in review", tone: "warn" },
-  offer_sent: { label: "Offer sent", tone: "muted" },
-  offer_accepted: { label: "Offer accepted", tone: "info" },
-  pending_approval: { label: "Awaiting approval", tone: "info" },
-  approved: { label: "Approved · agreement draft", tone: "info" },
-  agreement_sent: { label: "Out for signature", tone: "muted" },
+  in_review: { label: "In review · Reviewing", tone: "info" },
+  organizer_countered: { label: "In review · Reviewing", tone: "info" },
+  offer_sent: { label: "In review · Waiting on organizer", tone: "info" },
+  offer_accepted: { label: "In review · Grab approval", tone: "info" },
+  pending_approval: { label: "In review · Grab approval", tone: "info" },
+  approved: { label: "In review · Agreement", tone: "info" },
+  agreement_sent: { label: "In review · Agreement", tone: "info" },
   signed: { label: "Signed", tone: "brand" },
   declined: { label: "Declined", tone: "muted" },
 };
@@ -36,6 +36,24 @@ export const organizerStatus: Record<ProposalStatus, StatusView> = {
   agreement_sent: { label: "Ready to sign", tone: "warn" },
   signed: { label: "Signed", tone: "brand" },
   declined: { label: "Not selected", tone: "muted" },
+};
+
+/**
+ * The queue's three-way status: New until someone opens it, Closed once it
+ * is signed or declined, and In review for everything in between.
+ */
+export type QueueStage = "new" | "review" | "closed";
+
+export function queueStage(s: ProposalStatus): QueueStage {
+  if (s === "submitted") return "new";
+  if (s === "signed" || s === "declined") return "closed";
+  return "review";
+}
+
+export const QUEUE_STAGES: Record<QueueStage, StatusView> = {
+  new: { label: "New", tone: "warn" },
+  review: { label: "In review", tone: "info" },
+  closed: { label: "Closed", tone: "muted" },
 };
 
 /** Waiting on the partnership team to review and make an offer. */

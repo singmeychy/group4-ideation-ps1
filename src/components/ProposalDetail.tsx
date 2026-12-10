@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useProposals } from "../context/proposalStore";
 import type { Proposal, Scores } from "../types/proposal";
 import {
@@ -12,7 +12,6 @@ import {
 } from "../lib/score";
 import { staffStatus } from "../lib/status";
 import {
-  CADENCES,
   PARTNER_KINDS,
   TRACKS,
   codeValue,
@@ -22,9 +21,9 @@ import {
   reviewTrack,
 } from "../lib/partner";
 import Icon from "./Icon";
-import { Badge, Button, Card, DataPoint, Meter, ScoreRing, SectionTitle } from "./ui";
+import { Badge, Button, Card, Meter, ScoreRing, SectionTitle } from "./ui";
 import { cn } from "../lib/cn";
-import { eventDays, formatDates } from "../lib/dates";
+import { formatDates } from "../lib/dates";
 
 export default function ProposalDetail({
   proposal,
@@ -39,14 +38,16 @@ export default function ProposalDetail({
 }) {
   const { dispatch, messages } = useProposals();
   const root = useRef<HTMLDivElement>(null);
+  const [showBreakdown, setShowBreakdown] = useState(false);
   const thread = messages.filter((m) => m.proposalId === proposal.id);
   const last = thread[thread.length - 1];
 
   // A proposal arrives unscored; the pause stands in for Grab reading it.
-  const extracting = !proposal.scores;
+  // Only the score waits — everything the organizer typed is shown at once.
+  const scoring = !proposal.scores;
 
   useEffect(() => {
-    if (!extracting) return;
+    if (!scoring) return;
     const timer = setTimeout(
       () =>
         dispatch({
@@ -57,7 +58,7 @@ export default function ProposalDetail({
       1800
     );
     return () => clearTimeout(timer);
-  }, [extracting, proposal, dispatch]);
+  }, [scoring, proposal, dispatch]);
 
   // The component is keyed by id, so this runs once per proposal opened:
   // a reviewer moving to the next one should start at its header.
@@ -69,6 +70,7 @@ export default function ProposalDetail({
   const track = TRACKS[reviewTrack(proposal)];
   const waiting = daysWaiting(proposal);
   const asks = counterAsks(proposal);
+  const overdue = waiting >= 7 && proposal.status === "new";
 
   /** Records the decision, then hands the reviewer the next one waiting. */
   function decide(status: "approved" | "rejected") {
@@ -90,95 +92,221 @@ export default function ProposalDetail({
 
   return (
     <div ref={root} className="space-y-4">
-      {/* Header + decision. Kept together so the action is never hunted for. */}
-      <Card className="p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="text-lg font-bold leading-tight text-ink">
+      {/* Everything a decision needs, in one card: who and when, the fit
+          score, the recommendation, and the three buttons. A reviewer
+          should be able to act without scrolling once. */}
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-start gap-4 p-4">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={track.tone} icon="clock">
+                {track.label} · {track.sla}
+              </Badge>
+              <Badge tone={status.tone}>{status.label}</Badge>
+              <span
+                className={cn(
+                  "text-[11px] font-semibold",
+                  overdue ? "text-warn" : "text-ink-4"
+                )}
+              >
+                waiting {waiting}d
+              </span>
+            </div>
+
+            <h3 className="mt-2 text-xl font-bold leading-tight text-ink">
               {proposal.eventName}
             </h3>
-            <p className="mt-0.5 text-[12.5px] text-ink-3">
-              {PARTNER_KINDS[proposal.partnerKind].label} · {proposal.contactEmail}
-            </p>
-            {/* Who, where and when — what tells two same-named events apart. */}
-            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-ink-4">
-              <span className="tnum font-semibold text-ink-3">
-                {proposalRef(proposal.id)}
-              </span>
-              <span>·</span>
-              <span>{proposal.location}</span>
-              <span>·</span>
-              <span className="tnum">{formatDates(proposal.date, proposal.endDate)}</span>
-            </p>
+
+            {/* Who, where and when — never hidden behind a loading state. */}
+            <div className="mt-2 grid gap-1.5 text-[13px] text-ink-2 sm:grid-cols-2">
+              <p className="flex items-center gap-1.5">
+                <Icon name="calendar" size={14} className="shrink-0 text-ink-4" />
+                <span className="tnum font-medium">
+                  {formatDates(proposal.date, proposal.endDate)}
+                </span>
+              </p>
+              <p className="flex items-center gap-1.5">
+                <Icon name="location" size={14} className="shrink-0 text-ink-4" />
+                <span className="truncate font-medium">{proposal.location}</span>
+              </p>
+              <p className="flex items-center gap-1.5">
+                <Icon name="users" size={14} className="shrink-0 text-ink-4" />
+                <span className="truncate">
+                  {proposal.audienceSize.toLocaleString()} guests ·{" "}
+                  {PARTNER_KINDS[proposal.partnerKind].label.toLowerCase()}
+                </span>
+              </p>
+              <p className="flex items-center gap-1.5">
+                <Icon name="chat" size={14} className="shrink-0 text-ink-4" />
+                <span className="truncate">{proposal.contactEmail}</span>
+              </p>
+            </div>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Badge tone={track.tone} icon="clock">
-              {track.label}
-            </Badge>
-            <Badge tone={status.tone}>{status.label}</Badge>
+
+          {/* The headline number, beside the name rather than four
+              sections below it. */}
+          <div className="flex shrink-0 flex-col items-center gap-1">
+            {total === null ? (
+              <>
+                <div className="h-[84px] w-[84px] animate-pulse rounded-full bg-muted-soft" />
+                <p className="text-[11px] font-medium text-ink-4">Scoring…</p>
+              </>
+            ) : (
+              <>
+                <ScoreRing value={total} label="fit" size={84} />
+                <p className="text-[12px] font-bold text-ink-2">{fitLabel(total)}</p>
+              </>
+            )}
           </div>
         </div>
 
-        {/* The lane this proposal belongs in, so cheap wins never queue
-            behind the long strategic negotiations. */}
-        <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-3">
-          <span className="font-semibold text-ink-2">Target: {track.sla}</span>
-          <span className="text-ink-4">·</span>
-          <span>{track.note}</span>
-          <span className="text-ink-4">·</span>
-          <span className={cn(waiting >= 7 && "font-semibold text-warn")}>
-            waiting {waiting} day{waiting === 1 ? "" : "s"}
+        {/* What the tool suggests, stated once, right above the buttons. */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line bg-brand-soft/50 px-4 py-2.5 text-[12.5px]">
+          <Icon name="sparkle" size={14} className="shrink-0 text-brand" />
+          <span className="font-semibold text-brand-dark">
+            {total === null ? "Reading the proposal…" : recommendation(total)}
           </span>
-        </p>
+          <span className="text-ink-4">·</span>
+          <span className="min-w-0 flex-1 text-ink-3">{track.note}</span>
+        </div>
 
         {/* On a phone these live in a bar pinned to the bottom instead, so
             they stay in reach through the whole review. */}
-        <div className="mt-4 hidden flex-wrap gap-2 sm:flex">
-          <Button size="sm" disabled={extracting} icon="check" onClick={() => decide("approved")}>
+        <div className="hidden flex-wrap gap-2 border-t border-line p-3.5 sm:flex">
+          <Button disabled={scoring} icon="check" onClick={() => decide("approved")}>
             Approve
           </Button>
           <Button
-            size="sm"
             variant="secondary"
-            disabled={extracting}
+            disabled={scoring}
             icon="chat"
             onClick={() => dispatch({ type: "setStatus", id: proposal.id, status: "negotiating" })}
           >
             Negotiate
           </Button>
-          <Button size="sm" variant="danger" disabled={extracting} icon="x" onClick={() => decide("rejected")}>
+          <Button variant="danger" disabled={scoring} icon="x" onClick={() => decide("rejected")}>
             Decline
           </Button>
+          <span className="tnum ml-auto self-center text-[11.5px] font-medium text-ink-4">
+            {proposalRef(proposal.id)}
+          </span>
         </div>
       </Card>
 
-      {/* The document itself. The form answers are a summary; the team is
-          expected to open this before deciding. */}
+      {/* The trade, stated plainly: if Grab puts this in, this is what
+          comes back. It is the question the team asks second. */}
       <section>
-        <SectionTitle hint={proposal.deckReadAt ? "Opened" : "Not opened yet"}>
-          Proposal document
-        </SectionTitle>
+        <SectionTitle hint="In-kind sponsorship">The exchange</SectionTitle>
+        <Card className="grid min-w-0 gap-3 p-4 sm:grid-cols-2">
+          <div className="rounded-xl border border-line bg-canvas p-3.5">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-4">
+              <Icon name="wallet" size={13} />
+              Grab puts in
+            </p>
+            <p className="tnum mt-1 text-xl font-bold text-ink">
+              {proposal.codesNeeded.toLocaleString()} codes
+            </p>
+            <p className="mt-0.5 text-[11.5px] text-ink-3">
+              ≈ ${codeValue(proposal.codesNeeded).toLocaleString()} in ride value ·
+              negotiable
+            </p>
+            <p className="mt-2 text-[12px] leading-snug text-ink-2">{proposal.keyAsk}</p>
+          </div>
+          <div className="rounded-xl border border-brand-line bg-brand-soft p-3.5">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-brand-dark">
+              <Icon name="handshake" size={13} />
+              Grab gets back
+            </p>
+            <p className="tnum mt-1 text-xl font-bold text-ink">
+              {proposal.audienceSize.toLocaleString()} guests
+            </p>
+            <p className="mt-0.5 text-[11.5px] text-ink-2">
+              {proposal.audienceType ||
+                PARTNER_KINDS[proposal.partnerKind].label.toLowerCase()}
+              {proposal.boothSpot && ` · booth at ${proposal.boothSpot.toLowerCase()}`}
+            </p>
+            <p className="mt-2 text-[12px] leading-snug text-ink-2">
+              {proposal.inReturn || "Nothing offered yet"}
+            </p>
+          </div>
+        </Card>
+      </section>
+
+      {/* Why the score came out that way. The five bars are detail, so they
+          stay folded until a reviewer disagrees with the number. */}
+      {total !== null && (
+        <section>
+          <SectionTitle hint="Weighted across 5 criteria">Why this score</SectionTitle>
+          <Card className="p-4">
+            <ul className="space-y-1.5">
+              {insights.map((it) => (
+                <li
+                  key={it.text}
+                  className="flex items-start gap-1.5 text-[12.5px] text-ink-2"
+                >
+                  <Icon
+                    name={it.kind === "strength" ? "check" : "x"}
+                    size={13}
+                    className={cn(
+                      "mt-0.5 shrink-0",
+                      it.kind === "strength" ? "text-brand" : "text-[#c05b5b]"
+                    )}
+                  />
+                  {it.text}
+                </li>
+              ))}
+            </ul>
+
+            <button
+              onClick={() => setShowBreakdown((v) => !v)}
+              className="mt-3 flex items-center gap-1 text-[12px] font-semibold text-brand-dark"
+            >
+              {showBreakdown ? "Hide breakdown" : "Show full breakdown"}
+              <Icon name={showBreakdown ? "chevron-up" : "chevron-down"} size={14} />
+            </button>
+
+            {showBreakdown && (
+              <div className="mt-3 space-y-2.5 border-t border-line pt-3.5">
+                {(Object.keys(SCORE_LABELS) as (keyof Scores)[]).map((key) => (
+                  <div key={key}>
+                    <div className="mb-1 flex items-baseline justify-between text-[12px]">
+                      <span className="text-ink-2">
+                        {SCORE_LABELS[key]}
+                        <span className="ml-1.5 text-[11px] text-ink-4">
+                          {Math.round(WEIGHTS[key] * 100)}% weight
+                        </span>
+                      </span>
+                      <span className="tnum font-semibold text-ink">
+                        {proposal.scores![key]}
+                      </span>
+                    </div>
+                    <Meter value={proposal.scores![key]} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </section>
+      )}
+
+      {/* The document itself — one quiet row, flagged only while unread. */}
+      <section>
         <Card
           className={cn(
-            "flex flex-wrap items-center gap-3 p-3.5",
+            "flex flex-wrap items-center gap-3 p-3",
             !proposal.deckReadAt && "border-warn/40 bg-warn-soft/40"
           )}
         >
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-muted-soft text-ink-3">
-            <Icon name="clipboard" size={20} />
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted-soft text-ink-3">
+            <Icon name="clipboard" size={17} />
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-semibold text-ink">
               {proposal.attachment.name}
             </p>
-            <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-ink-4">
-              {fileSize(proposal.attachment.size)}
-              <span>·</span>
+            <p className="mt-0.5 text-[11.5px] text-ink-4">
               {proposal.deckReadAt ? (
-                <span className="flex items-center gap-1 text-brand-dark">
-                  <Icon name="check" size={11} />
-                  Opened {readWhen(proposal.deckReadAt)}
-                </span>
+                <span className="text-brand-dark">Opened {readWhen(proposal.deckReadAt)}</span>
               ) : (
                 <span className="font-semibold text-warn">Nobody has opened it</span>
               )}
@@ -207,188 +335,6 @@ export default function ProposalDetail({
             </Button>
           )}
         </Card>
-        {!proposal.attachment.url && (
-          <p className="mt-1.5 text-[11px] text-ink-4">
-            Seeded demo proposal — no file behind it. Submit one from the
-            organizer app to open a real PDF here.
-          </p>
-        )}
-      </section>
-
-      {/* The trade, stated plainly: if Grab puts this in, this is what
-          comes back. It is the question the team asks first. */}
-      <section>
-        <SectionTitle hint="In-kind sponsorship">The exchange</SectionTitle>
-        <Card className="grid min-w-0 gap-3 p-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-line bg-canvas p-3.5">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-4">
-              <Icon name="wallet" size={13} />
-              Grab puts in
-            </p>
-            <p className="tnum mt-1 text-xl font-bold text-ink">
-              {proposal.codesNeeded.toLocaleString()} codes
-            </p>
-            <p className="mt-0.5 text-[11.5px] text-ink-3">
-              ≈ ${codeValue(proposal.codesNeeded).toLocaleString()} in ride value
-            </p>
-            <p className="mt-0.5 text-[11px] text-ink-4">
-              Suggested for {proposal.audienceSize.toLocaleString()} guests —
-              negotiable
-            </p>
-            <p className="mt-2 text-[12px] leading-snug text-ink-2">{proposal.keyAsk}</p>
-          </div>
-          <div className="rounded-xl border border-brand-line bg-brand-soft p-3.5">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-brand-dark">
-              <Icon name="handshake" size={13} />
-              Grab gets back
-            </p>
-            <p className="tnum mt-1 text-xl font-bold text-ink">
-              {proposal.audienceSize.toLocaleString()} guests
-            </p>
-            <p className="mt-0.5 text-[11.5px] text-ink-2">
-              {proposal.visibility.length} visibility placement
-              {proposal.visibility.length === 1 ? "" : "s"}
-              {proposal.boothSpot && ` · booth at ${proposal.boothSpot.toLowerCase()}`}
-            </p>
-            <p className="mt-2 text-[12px] leading-snug text-ink-2">
-              {proposal.inReturn || "Nothing offered yet"}
-            </p>
-          </div>
-          <p className="flex items-center gap-1.5 text-[12px] text-ink-3 sm:col-span-2">
-            <Icon name="calendar" size={13} className="shrink-0 text-ink-4" />
-            {/* Not asked on the form — assumed from the event kind, so confirm it in chat. */}
-            {proposal.cadence === "first"
-              ? "Usually a one-off — no track record yet, worth asking about the next one."
-              : `This kind of event usually runs ${CADENCES[
-                  proposal.cadence
-                ].label.toLowerCase()} — likely a partner Grab can come back to.`}
-          </p>
-        </Card>
-      </section>
-
-      {/* Fit score */}
-      <section>
-        <SectionTitle hint="Weighted across 5 criteria">AI fit score</SectionTitle>
-        <Card className="p-4">
-          {total === null ? (
-            <div className="flex items-center gap-3 py-4">
-              <div className="h-[92px] w-[92px] shrink-0 animate-pulse rounded-full bg-muted-soft" />
-              <div className="flex-1 space-y-2">
-                <p className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-2">
-                  <Icon name="sparkle" size={14} className="text-brand" />
-                  Scoring the proposal…
-                </p>
-                <div className="h-3 w-2/3 animate-pulse rounded bg-muted-soft" />
-                <div className="h-3 w-1/2 animate-pulse rounded bg-muted-soft" />
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="flex items-center gap-4">
-                <ScoreRing value={total} label="of 100" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[15px] font-bold text-ink">{fitLabel(total)}</p>
-                  <p className="mt-0.5 text-[12.5px] font-medium text-brand-dark">
-                    {recommendation(total)}
-                  </p>
-                  <ul className="mt-2 space-y-1">
-                    {insights.map((it) => (
-                      <li
-                        key={it.text}
-                        className="flex items-start gap-1.5 text-[12px] text-ink-2"
-                      >
-                        <Icon
-                          name={it.kind === "strength" ? "check" : "x"}
-                          size={13}
-                          className={cn(
-                            "mt-px shrink-0",
-                            it.kind === "strength" ? "text-brand" : "text-[#c05b5b]"
-                          )}
-                        />
-                        {it.text}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-
-              <div className="mt-4 space-y-2.5 border-t border-line pt-3.5">
-                {(Object.keys(SCORE_LABELS) as (keyof Scores)[]).map((key) => (
-                  <div key={key}>
-                    <div className="mb-1 flex items-baseline justify-between text-[12px]">
-                      <span className="text-ink-2">
-                        {SCORE_LABELS[key]}
-                        <span className="ml-1.5 text-[11px] text-ink-4">
-                          {Math.round(WEIGHTS[key] * 100)}% weight
-                        </span>
-                      </span>
-                      <span className="tnum font-semibold text-ink">
-                        {proposal.scores![key]}
-                      </span>
-                    </div>
-                    <Meter value={proposal.scores![key]} />
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </Card>
-      </section>
-
-      {/* Extracted fields */}
-      <section>
-        <SectionTitle
-          hint="Read from the form and the deck"
-        >
-          {extracting ? "Reading the proposal…" : "Proposal details"}
-        </SectionTitle>
-        <Card className="grid grid-cols-1 gap-x-5 gap-y-3.5 p-4 sm:grid-cols-2">
-          <DataPoint
-            icon="calendar"
-            label={eventDays(proposal.date, proposal.endDate) > 1 ? "Dates" : "Date"}
-            value={formatDates(proposal.date, proposal.endDate)}
-            loading={extracting}
-          />
-          <DataPoint
-            icon="location"
-            label="Location"
-            value={proposal.location}
-            loading={extracting}
-          />
-          <DataPoint
-            icon="users"
-            label="Audience"
-            value={`${
-              proposal.audienceType ||
-              `Typical for a ${PARTNER_KINDS[proposal.partnerKind].label.toLowerCase()}`
-            } · ${proposal.audienceSize.toLocaleString()} guests`}
-            loading={extracting}
-          />
-          <DataPoint
-            icon="megaphone"
-            label="Visibility offered"
-            value={
-              proposal.visibility.length
-                ? `${proposal.visibility.join(", ")}${
-                    proposal.boothSpot ? ` · booth at ${proposal.boothSpot.toLowerCase()}` : ""
-                  }`
-                : "None offered"
-            }
-            loading={extracting}
-          />
-          <DataPoint
-            icon="ticket"
-            label="Organizer asks for"
-            value={proposal.keyAsk}
-            loading={extracting}
-          />
-          <DataPoint
-            icon="handshake"
-            label="Grab gets in return"
-            value={proposal.inReturn}
-            loading={extracting}
-          />
-        </Card>
       </section>
 
       {/* Promo performance */}
@@ -415,26 +361,7 @@ export default function ProposalDetail({
 
       {/* What Grab can ask for in return — the gaps, turned into one-tap
           replies so negotiating does not mean writing a fresh email. */}
-      {proposal.status !== "rejected" && (
-        <section>
-          <SectionTitle hint="Sends the message and opens the chat">
-            Ask for more
-          </SectionTitle>
-          <Card className="flex flex-wrap gap-2 p-3.5">
-            {asks.map((a) => (
-              <button
-                key={a.label}
-                onClick={() => askFor(a.message)}
-                title={a.message}
-                className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-2 text-[12.5px] font-medium text-ink-2 transition-colors hover:border-brand-line hover:bg-brand-soft hover:text-brand-dark"
-              >
-                <Icon name="send" size={12} />
-                {a.label}
-              </button>
-            ))}
-          </Card>
-        </section>
-      )}
+    
 
       <section>
         <SectionTitle hint={thread.length ? `${thread.length} messages` : undefined}>
@@ -465,7 +392,7 @@ export default function ProposalDetail({
       <div className="sticky bottom-0 z-10 -mx-4 flex gap-2 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur sm:hidden">
         <Button
           className="flex-1"
-          disabled={extracting}
+          disabled={scoring}
           icon="check"
           onClick={() => decide("approved")}
         >
@@ -474,7 +401,7 @@ export default function ProposalDetail({
         <Button
           className="flex-1"
           variant="secondary"
-          disabled={extracting}
+          disabled={scoring}
           icon="chat"
           onClick={() => dispatch({ type: "setStatus", id: proposal.id, status: "negotiating" })}
         >
@@ -483,7 +410,7 @@ export default function ProposalDetail({
         <Button
           className="flex-1"
           variant="danger"
-          disabled={extracting}
+          disabled={scoring}
           icon="x"
           onClick={() => decide("rejected")}
         >
@@ -492,12 +419,6 @@ export default function ProposalDetail({
       </div>
     </div>
   );
-}
-/** "2.4 MB" — enough for a reviewer to know what they are about to open. */
-function fileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function readWhen(time: number): string {

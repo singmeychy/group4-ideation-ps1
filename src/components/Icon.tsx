@@ -8,6 +8,8 @@ export type IconName =
   | "check"
   | "check-circle"
   | "chat"
+  | "chevron-down"
+  | "chevron-up"
   | "clipboard"
   | "clock"
   | "handshake"
@@ -36,6 +38,8 @@ export type IconName =
 const paths: Record<IconName, string> = {
   "arrow-left": "M15 6l-6 6 6 6",
   "arrow-right": "M9 6l6 6-6 6",
+  "chevron-down": "M6 9l6 6 6-6",
+  "chevron-up": "M6 15l6-6 6 6",
   calendar:
     "M7 4v3M17 4v3M4 10h16M6 7h12a2 2 0 012 2v9a2 2 0 01-2 2H6a2 2 0 01-2-2V9a2 2 0 012-2z",
   car: "M4 14.5V18h2v-1.5M20 14.5V18h-2v-1.5M4 14.5l1.7-4.8A2 2 0 017.6 8.4h8.8a2 2 0 011.9 1.3l1.7 4.8M4 14.5h16v2H4v-2zM7 11h10",

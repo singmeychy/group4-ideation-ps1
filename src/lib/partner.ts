@@ -1,16 +1,15 @@
-import type { Cadence, PartnerKind, Proposal, ReviewTrack } from "../types/proposal";
+import type { Cadence, PartnerKind, Proposal } from "../types/proposal";
 import type { IconName } from "../components/Icon";
-import type { ScoringConfig } from "./scoring";
 
 /* ------------------------------------------------------------ Partner kind
  * Grab does not only sponsor event organisers. A KOL wedding or a shop
  * opening can still reach the right riders, so the form asks up front and
- * the review model treats each kind differently.
+ * the value estimate treats each kind differently.
  */
 
 export interface KindView {
   label: string;
-  /** Tighter wording for the chip grid on a phone. */
+  /** Tighter wording for chips and table cells. */
   short: string;
   icon: IconName;
   /** Baseline rider overlap, before the audience answers adjust it. */
@@ -18,8 +17,8 @@ export interface KindView {
   /** How likely guests are to need a ride to and from it. */
   ride: number;
   /**
-   * How often this kind of thing recurs. The form no longer asks, so the
-   * long-term score starts from the nature of the event and the reviewer
+   * How often this kind of thing recurs. The form does not ask, so the
+   * long-term criterion starts from the nature of the event and the reviewer
    * confirms it in the chat.
    */
   cadence: Cadence;
@@ -32,7 +31,7 @@ export const PARTNER_KINDS: Record<PartnerKind, KindView> = {
   corporate: { label: "Business or corporate", short: "Business", icon: "store", cadence: "yearly", fit: 62, ride: 70 },
   kol: { label: "KOL or influencer event", short: "KOL event", icon: "sparkle", cadence: "quarterly", fit: 70, ride: 60 },
   wedding: { label: "Wedding or party", short: "Wedding", icon: "bowl", cadence: "first", fit: 45, ride: 65 },
-  other: { label: "Something else", short: "Something else", icon: "grid", cadence: "first", fit: 55, ride: 60 },
+  other: { label: "Something else", short: "Other", icon: "grid", cadence: "first", fit: 55, ride: 60 },
 };
 
 export const CADENCES: Record<Cadence, { label: string; score: number }> = {
@@ -51,48 +50,54 @@ export const BOOTH_SPOTS: Record<string, number> = {
   "Not decided yet": 55,
 };
 
-/* ------------------------------------------------------------ Review track
- * The bottleneck is volume, not difficulty: most proposals are small in-kind
- * asks that should clear in minutes. Splitting the queue keeps those from
- * waiting behind the handful of long strategic negotiations.
- */
-
-export interface TrackView {
-  label: string;
-  tone: "brand" | "info" | "warn" | "muted";
-  sla: string;
-  note: string;
-}
-
-export const TRACKS: Record<ReviewTrack, TrackView> = {
-  fast: {
-    label: "Fast track",
-    tone: "brand",
-    sla: "Decide today",
-    note: "Small in-kind ask — decide without booking a meeting.",
-  },
-  standard: {
-    label: "Standard",
-    tone: "info",
-    sla: "2 weeks",
-    note: "Mid-sized ask — usually worth one round of negotiation.",
-  },
-  strategic: {
-    label: "Strategic",
-    tone: "warn",
-    sla: "2–3 months",
-    note: "Large commitment — needs sign-off and a longer discussion.",
-  },
+/** What an organizer can offer Grab, in the words the portal uses. */
+export const VISIBILITY_LABELS: Record<string, string> = {
+  booth: "Grab booth",
+  logo: "Logo on materials",
+  banner: "Banner at venue",
+  sticker: "Stickers / flyers",
+  announcement: "Stage mention",
+  social: "Social media post",
 };
 
-/** Which lane a proposal falls in, against the admin's current thresholds. */
-export function reviewTrack(p: Proposal, cfg: ScoringConfig): ReviewTrack {
-  if (p.codesNeeded >= cfg.strategicMinCodes || p.audienceSize >= cfg.strategicMinAudience)
-    return "strategic";
-  if (p.codesNeeded <= cfg.fastMaxCodes && p.audienceSize <= cfg.fastMaxAudience)
-    return "fast";
-  return "standard";
+/* -------------------------------------------------------------- Audience
+ * Free text from the deck ("University students, Young professionals") is
+ * read into one of five segments, so proposals and past deals can be
+ * compared like for like.
+ */
+
+export type AudienceSegment = "students" | "young-pro" | "business" | "families" | "mixed";
+
+export const SEGMENT_LABELS: Record<AudienceSegment, string> = {
+  students: "Students",
+  "young-pro": "Young professionals",
+  business: "Business guests",
+  families: "Families",
+  mixed: "Mixed crowd",
+};
+
+/** When the organizer did not describe the crowd, the event kind implies one. */
+const KIND_SEGMENT: Record<PartnerKind, AudienceSegment> = {
+  "career-fair": "students",
+  school: "students",
+  festival: "young-pro",
+  corporate: "business",
+  kol: "young-pro",
+  wedding: "families",
+  other: "mixed",
+};
+
+export function audienceSegment(p: Pick<Proposal, "audienceType" | "partnerKind">): AudienceSegment {
+  const text = p.audienceType.toLowerCase();
+  if (/student|university|campus|school|gen z/.test(text)) return "students";
+  if (/young professional|graduate/.test(text)) return "young-pro";
+  if (/business|corporate|executive/.test(text)) return "business";
+  if (/family|families|parent|friends|neighbour|tourist/.test(text)) return "families";
+  if (text.trim() === "") return KIND_SEGMENT[p.partnerKind];
+  return "mixed";
 }
+
+/* ------------------------------------------------------------- Helpers */
 
 /**
  * A short, stable code for one proposal. Three "School Open Day" entries
@@ -109,17 +114,22 @@ export function proposalRef(id: string): string {
 export const organizerName = (email: string) =>
   email.split("@")[1]?.split(".")[0] ?? email;
 
+/** "northbridge" → "Northbridge", for sentences and agreements. */
+export const organizerDisplay = (email: string) => {
+  const name = organizerName(email);
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
+
 /**
- * The organizer no longer states a code volume — they just ask for promo
- * codes — so Grab proposes one from the crowd size: roughly a quarter of
- * guests, which is the share that typically rides. The reviewer can still
- * negotiate it up or down in the chat.
+ * The organizer does not state a code volume — they just ask for promo
+ * support — so the ask is read as roughly a quarter of guests, the share
+ * that typically rides. The recommended scheme sizes the real offer.
  */
 export function suggestedCodes(audienceSize: number): number {
   return Math.max(50, Math.round(audienceSize / 4 / 50) * 50);
 }
 
-/** Roughly what the in-kind sponsorship costs Grab, for the exchange view. */
+/** Roughly what the organizer's ask would cost Grab, before any offer. */
 export const codeValue = (codes: number) => codes * 2;
 
 export const daysWaiting = (p: Proposal) =>
@@ -127,60 +137,94 @@ export const daysWaiting = (p: Proposal) =>
 
 /* ------------------------------------------------------------ Counter-asks
  * "What can Grab ask from them back?" — the gaps a reviewer would otherwise
- * have to spot by hand, turned into ready lines to send.
+ * spot by hand. Each one is a line for the counterproposal and, once agreed,
+ * a deliverable with a due date in the agreement.
  */
 
 export interface CounterAsk {
+  id: string;
   label: string;
+  /** The sentence for a chat message. */
   message: string;
+  /** How it reads as an agreement deliverable. */
+  deliverable: string;
+  /** Days from the event's first day (negative = before) or last day. */
+  due: { from: "start" | "end"; days: number } | { text: string };
 }
 
+const ASKS: Record<string, CounterAsk> = {
+  "add-booth": {
+    id: "add-booth",
+    label: "Grab booth at the entrance",
+    message:
+      "Could you give us a Grab booth at the entrance? A staffed booth is how guests find us on the day.",
+    deliverable: "Space for a Grab booth at the entrance",
+    due: { from: "start", days: 0 },
+  },
+  "booth-entrance": {
+    id: "booth-entrance",
+    label: "Booth at the entrance",
+    message:
+      "Happy with the booth — could we place it at the entrance so every guest walks past it?",
+    deliverable: "Grab booth placed at the entrance",
+    due: { from: "start", days: 0 },
+  },
+  logo: {
+    id: "logo",
+    label: "Logo on materials",
+    message: "Could the Grab logo go on your posters, tickets and event page?",
+    deliverable: "Grab logo on posters, tickets and the event page",
+    due: { from: "start", days: -14 },
+  },
+  stage: {
+    id: "stage",
+    label: "Stage mention",
+    message:
+      "Could the host mention the Grab promo from the stage? That is what drives rides home.",
+    deliverable: "Stage mention of the Grab promo",
+    due: { from: "start", days: 0 },
+  },
+  social: {
+    id: "social",
+    label: "Social post",
+    message:
+      "Could you add one post about the Grab partnership to your channels before the event?",
+    deliverable: "One social media post about the partnership",
+    due: { from: "start", days: -7 },
+  },
+  attendance: {
+    id: "attendance",
+    label: "Attendance report",
+    message:
+      "Could you share the final attendance numbers afterwards? It helps us size the next partnership.",
+    deliverable: "Attendance report with photos of the Grab booth and logo",
+    due: { from: "end", days: 14 },
+  },
+  "first-call": {
+    id: "first-call",
+    label: "First call on the next event",
+    message:
+      "If this goes well, would you talk to us first about the next event you run?",
+    deliverable: "First call for Grab on your next event",
+    due: { text: "within 12 months" },
+  },
+};
+
+export const askById = (id: string): CounterAsk | undefined => ASKS[id];
+
+/** The asks worth making for this proposal, most valuable first. */
 export function counterAsks(p: Proposal): CounterAsk[] {
   const asks: CounterAsk[] = [];
 
-  if (!p.visibility.includes("booth")) {
-    asks.push({
-      label: "Add a Grab booth",
-      message:
-        "Could you give us a Grab booth at the event? A staffed booth is how guests find us on the day.",
-    });
-  } else if (!p.boothSpot || p.boothSpot === "Not decided yet") {
-    asks.push({
-      label: "Booth at the entrance",
-      message:
-        "Happy with the booth — could we place it at the entrance so every guest walks past it?",
-    });
-  }
+  if (!p.visibility.includes("booth")) asks.push(ASKS["add-booth"]!);
+  else if (p.boothSpot !== "Entrance") asks.push(ASKS["booth-entrance"]!);
 
-  if (!p.visibility.includes("social")) {
-    asks.push({
-      label: "Social post",
-      message:
-        "Could you add one post about the Grab partnership to your channels before the event?",
-    });
-  }
+  if (!p.visibility.includes("logo")) asks.push(ASKS.logo!);
+  if (!p.visibility.includes("announcement")) asks.push(ASKS.stage!);
+  if (!p.visibility.includes("social")) asks.push(ASKS.social!);
 
-  if (!p.visibility.includes("announcement")) {
-    asks.push({
-      label: "Stage mention",
-      message:
-        "Could the host mention the Grab promo code from the stage? That is what drives redemptions.",
-    });
-  }
-
-  asks.push({
-    label: "First call on the next event",
-    message:
-      p.cadence === "first"
-        ? "If this goes well, would you talk to us first about any event you run next?"
-        : "You run events regularly — can we agree Grab gets first call on the next two?",
-  });
-
-  asks.push({
-    label: "Share the guest list size",
-    message:
-      "Could you share the final attendance numbers afterwards? It helps us size the next partnership.",
-  });
-
+  // Asked every time: the report feeds the next estimate, and first call is
+  // how a one-off becomes a partner Grab can lock in.
+  asks.push(ASKS.attendance!, ASKS["first-call"]!);
   return asks;
 }

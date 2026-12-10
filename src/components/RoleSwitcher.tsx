@@ -21,7 +21,7 @@ export default function RoleSwitcher({ role, onChange }: Props) {
           />
           <div className="min-w-0 leading-tight">
             <p className="truncate text-[13px] font-bold text-ink sm:text-sm">
-              Event Partner
+              Event Partner Portal
             </p>
             {/* Decoration, and the first thing a narrow screen can spare. */}
             <p className="hidden text-[11px] text-ink-3 sm:block">
@@ -51,7 +51,8 @@ export default function RoleSwitcher({ role, onChange }: Props) {
                 )}
               >
                 <Icon name={r.icon} size={14} className="shrink-0" />
-                {r.label}
+                <span className="sm:hidden">{r.short}</span>
+                <span className="hidden sm:inline">{r.label}</span>
               </button>
             );
           })}

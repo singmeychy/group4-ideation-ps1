@@ -1,4 +1,25 @@
-export type ProposalStatus = "new" | "negotiating" | "approved" | "rejected";
+/**
+ * Where a proposal is in the partnership workflow:
+ *
+ *   submitted → in_review → offer_sent → offer_accepted → pending_approval
+ *   → approved → agreement_sent → signed
+ *
+ * An organizer who proposes changes moves it to organizer_countered, which is
+ * back in the review queue. pending_approval and approved are internal — the
+ * organizer only ever sees "Grab is finalising". Any open stage can end in
+ * declined.
+ */
+export type ProposalStatus =
+  | "submitted"
+  | "in_review"
+  | "offer_sent"
+  | "offer_accepted"
+  | "organizer_countered"
+  | "pending_approval"
+  | "approved"
+  | "agreement_sent"
+  | "signed"
+  | "declined";
 
 /**
  * Grab partners with more than event organisers — a KOL wedding or a small
@@ -16,11 +37,8 @@ export type PartnerKind =
 /** How often this partner runs something — the long-term lock-in signal. */
 export type Cadence = "first" | "yearly" | "quarterly" | "monthly";
 
-/**
- * Review lane. The team sees dozens of proposals a day, so the cheap,
- * clearly-fitting ones must not queue behind the year-long negotiations.
- */
-export type ReviewTrack = "fast" | "standard" | "strategic";
+/** Which Grab service the promo is for. Only rides are offered today. */
+export type GrabService = "ride" | "food" | "mart";
 
 export interface Scores {
   audienceFit: number;    // 0-100
@@ -42,13 +60,78 @@ export interface Attachment {
   url?: string;
 }
 
-export interface Promo {
-  code: string;
-  discount: string;
-  quantity: number;
-  redeemed: number;
-  /** When the partnership team issued the codes. */
-  issuedAt?: number;
+/**
+ * The promo scheme Grab offers. The portal recommends it and puts it in the
+ * agreement; it never creates codes — Grab does that in its own systems.
+ */
+export interface PromoScheme {
+  /** One of DISCOUNTS in lib/promo.ts. */
+  discountId: string;
+  codes: number;
+  /** ISO dates — the event dates, one day either side. */
+  validFrom: string;
+  validTo: string;
+  rideArea: string;
+  /** Codes one rider may use. */
+  perUser: number;
+  /** Share of codes expected to be used, learned from similar past deals. */
+  useRate: number;
+}
+
+/** The terms on the table — recommended by the AI, edited and sent by staff. */
+export interface OfferTerms {
+  /** USD the reviewer decided the proposal merits. */
+  value: number;
+  scheme: PromoScheme;
+  /** Counter-ask ids — what Grab asks back (see counterAsks in partner.ts). */
+  asks: string[];
+  /** Anything else Grab provides in kind, one item per line. */
+  inKind: string[];
+}
+
+export interface Offer extends OfferTerms {
+  /** The counterproposal message as it was sent. */
+  message: string;
+  sentAt: number;
+  /** 1 for the first offer, 2 after the organizer's first counter, … */
+  round: number;
+}
+
+/** What the organizer sent back instead of accepting. */
+export interface Counter {
+  changes: string[];
+  message: string;
+  at: number;
+}
+
+export interface AgreementSection {
+  id: string;
+  title: string;
+  body: string;
+}
+
+export interface Agreement {
+  sections: AgreementSection[];
+  generatedAt: number;
+  /** A person read the AI draft. Editing again clears it. */
+  reviewedAt?: number;
+  sentAt?: number;
+  signedAt?: number;
+  /** The full name the organizer typed to sign. */
+  signedBy?: string;
+}
+
+/** What actually happened, entered by staff after a signed event. */
+export interface Results {
+  attendance: number;
+  codesUsed: number;
+  newUsers: number;
+  enteredAt: number;
+}
+
+export interface StatusChange {
+  status: ProposalStatus;
+  at: number;
 }
 
 export interface Proposal {
@@ -62,21 +145,29 @@ export interface Proposal {
   location: string;
   audienceType: string;   // "University students"
   audienceSize: number;
-  keyAsk: string;         // "Promo codes for attendees"
-  /** In-kind codes requested — what the partnership actually costs Grab. */
+  keyAsk: string;         // "Promo codes for guests"
+  /** Codes the organizer's ask implies — a starting point, not the offer. */
   codesNeeded: number;
   inReturn: string;       // "Booth + logo on banners"
   visibility: string[];   // ["booth", "logo", "banner"]
   /** Where the Grab booth stands, when one is offered. */
   boothSpot?: string;
   cadence: Cadence;
+  service?: GrabService;
   attachment: Attachment;
   /** When someone on the team opened the deck — blank means nobody has. */
   deckReadAt?: number;
   status: ProposalStatus;
+  /** Every status the proposal has passed through, oldest first. */
+  history: StatusChange[];
   /** Milliseconds since epoch — drives "waiting N days" in the queue. */
   submittedAt: number;
   isMine?: boolean;       // true = submitted by the organizer in this demo
-  promo?: Promo;          // set when the partnership team issues codes
   scores?: Scores;
+  offer?: Offer;
+  counter?: Counter;
+  /** Internal only: why approval sent the offer back. Never shown to the organizer. */
+  sentBackNote?: string;
+  agreement?: Agreement;
+  results?: Results;
 }

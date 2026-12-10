@@ -6,6 +6,7 @@ import { GENERAL_THREAD, useThreads } from "../lib/threads";
 import { counterAsks, organizerName } from "../lib/partner";
 import { useProposals } from "../context/proposalStore";
 import type { Proposal } from "../types/proposal";
+import { inReview } from "../lib/status";
 
 const when = (t: number) => {
   const d = new Date(t);
@@ -163,14 +164,13 @@ function CounterAskBar({ proposal }: { proposal: Proposal }) {
   const { dispatch } = useProposals();
   const asks = counterAsks(proposal);
 
-  if (proposal.status === "rejected" || asks.length === 0) return null;
+  // Asks shape the offer, so they only help while one is being put together.
+  if (!inReview(proposal.status) || asks.length === 0) return null;
 
-  /** Sends the line and moves the proposal into negotiation in one tap. */
+  /** Sends the line, and opens the review if nobody had yet. */
   function send(text: string) {
     dispatch({ type: "sendMessage", proposalId: proposal.id, from: "staff", text });
-    if (proposal.status === "new") {
-      dispatch({ type: "setStatus", id: proposal.id, status: "negotiating" });
-    }
+    dispatch({ type: "startReview", id: proposal.id });
   }
 
   return (

@@ -1,13 +1,23 @@
 import { useState } from "react";
 import GrabHome from "../components/GrabHome";
-import PartnershipApp from "../components/PartnershipApp";
+import PhoneFrame from "../components/PhoneFrame";
+import OrganizerPortal from "../components/OrganizerPortal";
 
+/**
+ * The organizer starts where they already are — the Grab app — and the
+ * "Partner with Grab" tile opens the Event Partner Portal: a third-party web
+ * portal (operated by EventDesk) that fills the screen like any website.
+ */
 export default function OrganizerPage() {
-  const [inMiniApp, setInMiniApp] = useState(false);
+  const [inPortal, setInPortal] = useState(false);
 
-  return inMiniApp ? (
-    <PartnershipApp onExit={() => setInMiniApp(false)} />
+  return inPortal ? (
+    <div className="animate-rise h-full">
+      <OrganizerPortal onBackToApp={() => setInPortal(false)} />
+    </div>
   ) : (
-    <GrabHome onOpenEvents={() => setInMiniApp(true)} />
+    <PhoneFrame>
+      <GrabHome onOpenEvents={() => setInPortal(true)} />
+    </PhoneFrame>
   );
 }

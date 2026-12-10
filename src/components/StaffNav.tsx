@@ -4,16 +4,20 @@ import { cn } from "../lib/cn";
 export type StaffSection =
   | "overview"
   | "proposals"
+  | "approvals"
+  | "agreements"
   | "messages"
-  | "promos"
-  | "scoring";
+  | "budget"
+  | "model";
 
 const items: { id: StaffSection; label: string; icon: IconName }[] = [
   { id: "overview", label: "Overview", icon: "grid" },
   { id: "proposals", label: "Proposals", icon: "clipboard" },
+  { id: "approvals", label: "Approvals", icon: "shield" },
+  { id: "agreements", label: "Agreements", icon: "file" },
   { id: "messages", label: "Messages", icon: "chat" },
-  { id: "promos", label: "Promos", icon: "ticket" },
-  { id: "scoring", label: "Scoring", icon: "sparkle" },
+  { id: "budget", label: "Budget", icon: "wallet" },
+  { id: "model", label: "Value model", icon: "sparkle" },
 ];
 
 interface Props {
@@ -33,7 +37,7 @@ export default function StaffNav({ section, onChange, counts }: Props) {
       className="no-scrollbar flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-surface p-2 sm:w-[76px] sm:flex-col sm:overflow-visible sm:border-b-0 sm:border-r sm:p-3 lg:w-[216px]"
     >
       <p className="hidden px-2.5 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-4 lg:block">
-        Partnerships
+        Partnership team
       </p>
 
       {items.map((item) => {

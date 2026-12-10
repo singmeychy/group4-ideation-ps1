@@ -96,7 +96,8 @@ export default function ChatThread({ proposalId, as, tall, fill, quickReplies }:
                     : "rounded-2xl rounded-bl-md border border-line bg-surface text-ink"
                 )}
               >
-                <p>{m.text}</p>
+                {/* Offers arrive as several paragraphs and bullet lists. */}
+                <p className="whitespace-pre-line">{m.text}</p>
                 <p
                   className={cn(
                     "tnum mt-1 text-[10px]",

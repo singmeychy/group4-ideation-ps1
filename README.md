@@ -1,8 +1,16 @@
-# Grab Event Partner — prototype
+# Grab Event Partner Portal — prototype
 
-A clickable prototype of a partnership flow between event organizers and Grab.
-One screen, three roles, one story: an organizer applies, Grab's team reviews
-with an AI fit score, and the event's guests get a promo code for the ride there.
+A clickable prototype of a third-party web portal, operated by EventDesk, through
+which event organizers propose partnerships to Grab. Grab's partnership team
+reviews each proposal with AI help, sends an offer, approves it internally and
+signs an agreement — all in the portal.
+
+The AI saves reviewers time. It **recommends the offer**: it summarises and
+checks the proposal, estimates the value it merits, recommends a promo scheme
+and what Grab asks back, and drafts the counterproposal and the agreement.
+**People make every decision** — approve, decline, send. The portal never
+creates promo codes; Grab issues them from its own systems once an agreement
+is signed. Everything is mock data, in memory, with no backend or real APIs.
 
 ## Run it
 
@@ -13,64 +21,105 @@ npm run dev
 
 ## The demo
 
-The tabs at the top right switch between the two roles. Each keeps its place,
-so you can move back and forth mid-demo without losing your screen.
+The tabs at the top right switch roles. Each keeps its place, so you can move
+back and forth mid-demo.
 
-**Organizer** opens the Grab super app. Tapping *Partnership* enters the mini
-app, which has its own bottom bar:
+**Organizer portal** starts in the Grab app (a phone mock-up). The *Partner with
+Grab* tile opens the **Grab Event Partner Portal · operated by EventDesk** — a
+responsive web page that also works at eventdesk.com (mock), with a top nav:
 
 | Tab | What it does |
 | --- | --- |
-| Home | What the partnership is and how it works |
-| Submit | The application form — the *Sample* button fills it in, so you never type during a pitch |
-| Track | Every application and its status; tap one for the detail, chat and promo codes |
-| Chat | Talk to the partnership team before applying |
+| Home | What the partnership is, how it works, anything waiting on you |
+| New proposal | Upload your proposal PDF first — the portal "reads" it, fills in the form and highlights what it could not find. Then check the details in three short steps. |
+| My proposals | Every proposal and its stage. Open one to accept Grab's offer, propose changes, or sign the agreement (typed name + checkbox). |
+| Messages | One thread per proposal with the Grab partnership team |
 
-**Grab team** is the internal dashboard, with a sidebar per feature:
+The organizer never sees Grab's internal approval: those stages read
+"Grab is finalising".
+
+**Grab partnership team** is the internal dashboard:
 
 | Section | What it does |
 | --- | --- |
-| Overview | KPIs, the pipeline by status, and the queue that needs a decision |
-| Proposals | Every submission, sorted by fit — pick one for the score, extracted fields and the approve / negotiate / decline call, with a link through to its thread |
-| Messages | One inbox: a thread per proposal plus the general enquiries, newest first |
-| Promos | Codes issued and redeemed per approved event |
-| Scoring model | What the five criteria mean, their weights and the score bands |
+| Overview | Waiting for review, offers with organizers, awaiting approval, out for signature, average days from submission to signed, value committed this month |
+| Proposals | The queue (waiting longest first, or by estimated value). Open one for the AI review: summary, organizer check, value estimate, recommended offer and a draft counterproposal — then *Send offer*, *Ask for more info* or *Decline*. |
+| Approvals | Internal sign-off on accepted offers: value, cost and scheme. *Approve* drafts the agreement; *Send back* returns it to review. |
+| Agreements | AI drafts from one standard template. Edit, *Mark reviewed*, *Send to organizer*. Signed deals show the signature and date; after the event, staff can enter results. |
+| Messages | Every thread, with quick counter-asks while a proposal is in review |
+| Budget | *Coming next* preview: a monthly budget, what is committed, and an AI-suggested split across pending proposals by merit. Suggestion only. |
+| Value model | How the estimate works, use rates by event kind, and the editable criteria weights |
 
-A run-through: submit from the *Submit* tab → switch to **Grab team** and
-*Approve* → back to **Organizer**, open it in *Track* and *Claim promo codes*.
-The redemption count then shows up on the Grab team's dashboard.
+A run-through: **New proposal** → upload any PDF → submit. Switch to **Grab
+partnership team** → *Proposals* → open it → *Send offer to organizer*. Back to
+**Organizer portal** → *My proposals* → *Accept offer*. **Grab partnership team**
+→ *Approvals* → *Approve* → *Review agreement* → *Mark reviewed* → *Send to
+organizer*. **Organizer portal** → sign. Both sides now show "Signed" and the
+date. The seed data has a proposal at every stage, so any step can be shown on
+its own.
 
-## How the fit score works
+## Workflow
 
-`src/lib/score.ts` holds the whole model: five criteria with fixed weights
-(audience fit 30%, ride potential 25%, visibility 20%, mutual benefit 15%,
-long-term 10%). A proposal submitted in the demo is scored by
-`estimateScores`, which reads the event name, audience, size and the
-visibility offered. `scoreInsights` turns the numbers into the plain-English
-strengths and concerns shown next to the ring.
+```
+submitted → in_review → offer_sent → offer_accepted → pending_approval → approved → agreement_sent → signed
+                            ↘ organizer_countered (back in review)            (internal only)
+any open stage → declined
+```
+
+Statuses live in `src/types/proposal.ts`; staff and organizer labels in
+`src/lib/status.ts`.
+
+## How the AI recommendation works
+
+All of it is mock logic in `src/lib/`, standing in for model calls:
+
+- **`review.ts`** — the 2–3 sentence AI summary, and the organizer check
+  (event page, venue, past events, business registration for 1,000+ guests)
+  with made-up source labels.
+- **`valuation.ts`** — `meritValue(p)` returns `{ low, mid, high }` in USD.
+  It finds the three most similar past deals (`src/data/pastDeals.ts`, matched
+  on event kind, guest count, audience and visibility) and uses their value per
+  guest as a baseline. The five weighted criteria from `score.ts` (audience fit,
+  ride potential, visibility, mutual benefit, long-term) move it up or down by
+  up to 30%, each with a one-line reason such as "Students = core long-term
+  riders (+)". Fewer close matches widen the range. Staff set the final value.
+- **`scheme.ts`** — `recommendScheme(p, value)` picks a discount from
+  `DISCOUNTS` (`promo.ts`) and sizes the codes so that codes × expected use rate
+  × average discount ≈ the value. The use rate comes from similar past deals
+  that reported results. Validity is the event dates ± 1 day, the ride area is
+  to/from the venue, one code per user. It also returns what Grab asks back
+  (`counterAsks` in `partner.ts`). Every field is editable.
+- **`counterproposal.ts`** — the draft message built from the offer;
+  *Regenerate* cycles its wording. Internal value and cost are never included.
+- **`agreement.ts`** — one standard template filled from the approved terms:
+  parties, event, what Grab provides, partner deliverables with due dates,
+  reporting, term and placeholder clauses.
+
+Results entered on a signed deal join the past deals, so the next estimate for
+a similar event learns from it.
 
 ## Layout
 
 ```
 src/
-  components/   Icon (one SVG set), ui (Card/Button/Badge/Meter/ScoreRing/…),
-                PhoneFrame, RoleSwitcher, GrabHome, the Partnership mini app
-                (PartnershipApp/Nav/Home, ProposalTrack, OrganizerProposal,
-                OrganizerChat) and the Grab team dashboard (StaffNav,
-                StaffOverview, StaffMessages, StaffPromos, StaffScoring,
-                ProposalDetail)
-  pages/        OrganizerPage, StaffPage, OrganizerForm
+  components/   ui (Card/Button/Badge/…), Icon, PhoneFrame + GrabHome (the app
+                entry point), the organizer portal (OrganizerPortal, PortalHome,
+                ProposalTrack, OrganizerProposal, OrganizerChat), the staff
+                dashboard (StaffNav, StaffOverview, ProposalDetail, AiReview,
+                OfferEditor, OfferSummary, StaffApprovals, StaffAgreements,
+                AgreementView, StaffMessages, StaffBudget, StaffScoring)
+  pages/        OrganizerPage, OrganizerForm, StaffPage
   context/      proposalStore (reducer, context, useProposals) + provider
-  lib/          score, status, threads, roles, cn
-  data/         mockProposal — the three proposals the demo starts with
+  lib/          valuation, scheme, review, counterproposal, agreement, score,
+                scoring, partner, promo, status, threads, dates, roles, styles
+  data/         mockProposal (a proposal at every stage), pastDeals
 ```
 
 All state lives in one reducer in `src/context/proposalStore.ts` and resets on
-reload. There is no backend.
+reload.
 
 ### Styling
 
 Tailwind v4. Every colour, radius and shadow is a token in the `@theme` block
-of `src/index.css` — change the brand colour there and the whole prototype
-follows. Icons are stroke-drawn SVGs in `src/components/Icon.tsx` rather than
-emoji, so the UI looks identical on every machine.
+of `src/index.css`. Icons are stroke-drawn SVGs in `src/components/Icon.tsx`
+rather than emoji, so the UI looks identical on every machine.

@@ -25,7 +25,7 @@
   --color-info: #1d6fd1;
   --color-info-soft: #eaf2fd;
   --color-info-line: #c3dbf7;
-  /* A recommendation to decline must never read as a green light. */
+  /* Danger is for destructive actions only — never a verdict on a proposal. */
   --color-danger: #b43b3b;
   --color-danger-soft: #fdeeee;
   --color-danger-line: #f0c4c4;

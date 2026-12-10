@@ -33,3 +33,25 @@ export function eventDays(start: string, end?: string): number {
   const diff = parse(end).getTime() - parse(start).getTime();
   return Math.max(1, Math.round(diff / 86_400_000) + 1);
 }
+
+/** ISO date `days` after (or before, if negative) the given one. */
+export function addDays(isoDate: string, days: number): string {
+  const d = parse(isoDate);
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Today's ISO date, plus or minus some days — keeps demo data current. */
+export function isoFromToday(days = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** "3 Jan 2027" for a timestamp. */
+export const formatDay = (time: number) =>
+  new Date(time).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+/** True once the event's last day is behind us. */
+export const eventOver = (start: string, end?: string) =>
+  parse(end || start).getTime() < new Date(new Date().toDateString()).getTime();

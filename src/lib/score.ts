@@ -3,8 +3,9 @@ import { BOOTH_SPOTS, CADENCES, PARTNER_KINDS, codeValue } from "./partner";
 import { WEIGHT_KEYS, type ScoringConfig } from "./scoring";
 
 /**
- * The weights, bands and lane thresholds are admin-owned, so every function
- * that depends on them takes the live config rather than reading a constant.
+ * The five criteria the partnership team weighs. They are never shown as a
+ * headline score or a verdict — they are inputs to the value estimate
+ * (lib/valuation.ts), which turns them into dollars and plain reasons.
  */
 export function totalScore(scores: Scores, cfg: ScoringConfig): number {
   const sum = WEIGHT_KEYS.reduce(
@@ -14,17 +15,11 @@ export function totalScore(scores: Scores, cfg: ScoringConfig): number {
   return Math.round(sum);
 }
 
-export function fitLabel(score: number, cfg: ScoringConfig): string {
-  if (score >= cfg.strongFit) return "Strong fit";
-  if (score >= cfg.goodFit) return "Good fit";
-  return "Needs review";
-}
-
 const cap = (n: number) => Math.min(100, Math.max(0, Math.round(n)));
 
 /**
- * Scores the five things the partnership team actually weighs, each one
- * driven by an answer the organizer gave rather than guessed from prose.
+ * Rates each criterion 0–100 from an answer the organizer gave, rather than
+ * guessing from prose.
  */
 export function estimateScores(p: Proposal): Scores {
   const kind = PARTNER_KINDS[p.partnerKind];
@@ -58,6 +53,9 @@ export function estimateScores(p: Proposal): Scores {
   };
 }
 
+/** Scores as the AI read them, or a fresh read for a proposal just in. */
+export const scoresOf = (p: Proposal): Scores => p.scores ?? estimateScores(p);
+
 export const SCORE_LABELS: Record<keyof Scores, string> = {
   audienceFit: "Audience fit",
   ridePotential: "Ride potential",
@@ -65,62 +63,3 @@ export const SCORE_LABELS: Record<keyof Scores, string> = {
   mutualBenefit: "Mutual benefit",
   longTerm: "Long-term potential",
 };
-
-export interface Insight {
-  kind: "strength" | "concern";
-  text: string;
-}
-
-/**
- * Turns the weighted scores into plain English, so a reviewer sees *why*
- * a proposal scored the way it did without reading five bar charts.
- */
-export function scoreInsights(scores: Scores): Insight[] {
-  const keys = Object.keys(SCORE_LABELS) as (keyof Scores)[];
-  const strengths = keys
-    .filter((k) => scores[k] >= 75)
-    .sort((a, b) => scores[b] - scores[a])
-    .slice(0, 2)
-    .map<Insight>((k) => ({
-      kind: "strength",
-      text: `${SCORE_LABELS[k]} is strong (${scores[k]})`,
-    }));
-
-  const concerns = keys
-    .filter((k) => scores[k] < 60)
-    .sort((a, b) => scores[a] - scores[b])
-    .slice(0, 2)
-    .map<Insight>((k) => ({
-      kind: "concern",
-      text: `${SCORE_LABELS[k]} is low (${scores[k]})`,
-    }));
-
-  if (strengths.length === 0 && concerns.length === 0) {
-    return [{ kind: "strength", text: "Scores are moderate across the board" }];
-  }
-  return [...strengths, ...concerns];
-}
-
-/**
- * Which way the score points. Named rather than inferred from the number at
- * each call site, so the wording and the colour can never drift apart — a
- * recommendation to decline must not be dressed in the approve colour.
- */
-export type Verdict = "approve" | "negotiate" | "decline";
-
-export function verdict(total: number, cfg: ScoringConfig): Verdict {
-  if (total >= cfg.strongFit) return "approve";
-  if (total >= cfg.goodFit) return "negotiate";
-  return "decline";
-}
-
-const RECOMMENDATIONS: Record<Verdict, string> = {
-  approve: "Recommended: approve",
-  negotiate: "Recommended: negotiate the details",
-  decline: "Recommended: decline or ask for more",
-};
-
-/** The action the tool suggests — the reviewer still decides. */
-export function recommendation(total: number, cfg: ScoringConfig): string {
-  return RECOMMENDATIONS[verdict(total, cfg)];
-}

@@ -3,6 +3,7 @@ import { cn } from "../lib/cn";
 import partnershipIcon from "../assets/partnership.png";
 
 interface Props {
+  /** Opens the Grab Event Partner Portal (operated by EventDesk). */
   onOpenEvents: () => void;
 }
 
@@ -16,7 +17,7 @@ const apps: { id: string; icon: IconName; img?: string; label: string }[] = [
   { id: "mall", icon: "tag", label: "Mall" },
   { id: "ridelater", icon: "calendar", label: "Ride later" },
   { id: "more", icon: "grid", label: "More" },
-  { id: "events", icon: "handshake", img: partnershipIcon, label: "Partnership" },
+  { id: "events", icon: "handshake", img: partnershipIcon, label: "Partner with Grab" },
 ];
 
 const navItems: { icon: IconName; label: string; active?: boolean }[] = [
@@ -28,8 +29,9 @@ const navItems: { icon: IconName; label: string; active?: boolean }[] = [
 ];
 
 /**
- * The familiar Grab super-app home. Its only job in the demo is to show
- * that the partnership flow lives inside an app organizers already have.
+ * The familiar Grab super-app home. Its only job in the demo is to be the
+ * front door: the "Partner with Grab" tile opens the Event Partner Portal,
+ * a web portal run by EventDesk that also works outside the app.
  */
 export default function GrabHome({ onOpenEvents }: Props) {
   return (
@@ -107,11 +109,12 @@ export default function GrabHome({ onOpenEvents }: Props) {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold text-ink">
-              Start here: Partnership
+              Start here: Partner with Grab
             </span>
             <span className="block text-[11.5px] leading-snug text-ink-2">
-              Running an event? Partner with Grab for guest promo codes.
+              Running an event? Send a proposal through the Event Partner Portal.
             </span>
+            <span className="mt-0.5 block text-[10.5px] text-ink-4">Operated by EventDesk</span>
           </span>
           <Icon name="arrow-right" size={18} className="shrink-0 text-brand-dark" />
         </button>

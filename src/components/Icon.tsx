@@ -29,7 +29,15 @@ export type IconName =
   | "bell"
   | "bowl"
   | "grid"
-  | "chart";
+  | "chart"
+  | "pen"
+  | "shield"
+  | "file"
+  | "globe"
+  | "upload"
+  | "refresh"
+  | "info"
+  | "external";
 
 /**
  * One stroke-based icon set for the whole prototype, so nothing falls back
@@ -75,6 +83,15 @@ const paths: Record<IconName, string> = {
   bell: "M18 15V10a6 6 0 10-12 0v5l-1.5 2.5h15L18 15zM10 20.5a2.2 2.2 0 004 0",
   grid: "M4 5h6v6H4V5zM14 5h6v6h-6V5zM4 15h6v4H4v-4zM14 15h6v4h-6v-4z",
   chart: "M5 20V11M12 20V5M19 20v-6M3.5 20h17",
+  pen: "M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4",
+  shield: "M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3zM9 12l2 2 4-4",
+  file: "M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5zM14 3v5h5M9 13h6M9 17h4",
+  globe:
+    "M21 12a9 9 0 11-18 0 9 9 0 0118 0zM3 12h18M12 3c2.5 2.7 3.5 5.7 3.5 9s-1 6.3-3.5 9c-2.5-2.7-3.5-5.7-3.5-9s1-6.3 3.5-9z",
+  upload: "M12 16V4M7 9l5-5 5 5M5 20h14",
+  refresh: "M20 11a8 8 0 10-2.3 5.7M20 5v6h-6",
+  info: "M12 11v5M12 8h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
+  external: "M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2h4",
 };
 
 interface Props extends Omit<SVGProps<SVGSVGElement>, "name"> {

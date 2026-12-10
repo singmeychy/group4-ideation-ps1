@@ -183,64 +183,70 @@ export function Meter({ value, className }: { value: number; className?: string 
   );
 }
 
-/* --------------------------------------------------------------- ScoreRing */
+/* ---------------------------------------------------------------- Fields */
 
-const ringStrokes: Record<RingTone, string> = {
-  brand: "var(--color-brand)",
-  info: "var(--color-info)",
-  danger: "var(--color-danger)",
-};
-
-export type RingTone = "brand" | "info" | "danger";
-
-export function ScoreRing({
-  value,
+export function FieldLabel({
   label,
-  size = 92,
-  tone = "brand",
+  hint,
+  children,
+  className,
 }: {
-  value: number;
-  label?: string;
-  size?: number;
-  /** Must match the verdict — a weak score cannot read as a green light. */
-  tone?: RingTone;
+  label: string;
+  hint?: ReactNode;
+  children: ReactNode;
+  className?: string;
 }) {
-  const stroke = 8;
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
   return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="-rotate-90">
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke="var(--color-muted-soft)"
-          strokeWidth={stroke}
-        />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke={ringStrokes[tone]}
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c - (c * Math.max(0, Math.min(100, value))) / 100}
-          style={{ transition: "stroke-dashoffset 700ms cubic-bezier(.22,1,.36,1)" }}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="tnum text-2xl font-bold leading-none text-ink">{value}</span>
-        {label && (
-          <span className="mt-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-4">
-            {label}
-          </span>
-        )}
-      </div>
-    </div>
+    <label className={cn("block min-w-0", className)}>
+      <span className="mb-1 flex items-baseline justify-between gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-4">
+          {label}
+        </span>
+        {hint && <span className="text-[11px] text-ink-4">{hint}</span>}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+/* --------------------------------------------------------------- AiLabel
+ * Everything the AI wrote carries this, so nobody mistakes a draft for a
+ * decision or a fact.
+ */
+
+export function AiLabel({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#f1eafc] px-2 py-0.5 text-[10.5px] font-semibold text-[#7347b8]">
+      <Icon name="sparkle" size={11} />
+      {children}
+    </span>
+  );
+}
+
+/* ------------------------------------------------------------------- Stat */
+
+export function Stat({
+  icon,
+  label,
+  value,
+  note,
+  className,
+}: {
+  icon?: IconName;
+  label: string;
+  value: ReactNode;
+  note?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <Card className={cn("p-3.5", className)}>
+      <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-ink-4">
+        {icon && <Icon name={icon} size={13} />}
+        {label}
+      </p>
+      <p className="tnum mt-1 text-2xl font-bold text-ink">{value}</p>
+      {note && <p className="mt-0.5 text-[11px] text-ink-4">{note}</p>}
+    </Card>
   );
 }
 
@@ -425,7 +431,7 @@ const avatarTones = [
 ];
 
 /** "Campus Career Fair" → "CC", "northbridge" → "NO". */
-export function initials(name: string): string {
+function initials(name: string): string {
   const words = name.trim().split(/[\s.@_-]+/).filter(Boolean);
   if (words.length === 0) return "?";
   if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();

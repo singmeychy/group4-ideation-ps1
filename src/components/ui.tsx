@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import Icon, { type IconName } from "./Icon";
 import { cn } from "../lib/cn";
@@ -30,7 +31,7 @@ export function SectionTitle({
   hint,
 }: {
   children: ReactNode;
-  hint?: string;
+  hint?: ReactNode;
 }) {
   return (
     <div className="flex items-baseline justify-between gap-3 mb-2">
@@ -44,12 +45,13 @@ export function SectionTitle({
 
 /* ------------------------------------------------------------------ Badge */
 
-type Tone = "brand" | "warn" | "info" | "muted";
+type Tone = "brand" | "warn" | "info" | "danger" | "muted";
 
 const badgeTones: Record<Tone, string> = {
   brand: "bg-brand-soft text-brand-dark",
   warn: "bg-warn-soft text-warn",
   info: "bg-info-soft text-info",
+  danger: "bg-danger-soft text-danger",
   muted: "bg-muted-soft text-ink-3",
 };
 
@@ -86,7 +88,7 @@ const variants: Record<Variant, string> = {
     "bg-surface text-ink border border-line hover:border-ink-4 disabled:text-ink-4 disabled:hover:border-line",
   ghost: "text-brand-dark hover:bg-brand-soft disabled:text-ink-4",
   danger:
-    "bg-surface text-ink-2 border border-line hover:border-[#e0a3a3] hover:text-[#b43b3b] disabled:text-ink-4",
+    "bg-danger-soft text-danger border border-danger-line hover:bg-danger hover:border-danger hover:text-white disabled:bg-muted-soft disabled:border-line disabled:text-ink-4",
   // For use on a brand-coloured surface, where primary would disappear.
   onBrand: "bg-white text-brand-dark hover:bg-white/90 disabled:bg-white/50",
 };
@@ -183,14 +185,25 @@ export function Meter({ value, className }: { value: number; className?: string 
 
 /* --------------------------------------------------------------- ScoreRing */
 
+const ringStrokes: Record<RingTone, string> = {
+  brand: "var(--color-brand)",
+  info: "var(--color-info)",
+  danger: "var(--color-danger)",
+};
+
+export type RingTone = "brand" | "info" | "danger";
+
 export function ScoreRing({
   value,
   label,
   size = 92,
+  tone = "brand",
 }: {
   value: number;
   label?: string;
   size?: number;
+  /** Must match the verdict — a weak score cannot read as a green light. */
+  tone?: RingTone;
 }) {
   const stroke = 8;
   const r = (size - stroke) / 2;
@@ -211,7 +224,7 @@ export function ScoreRing({
           cy={size / 2}
           r={r}
           fill="none"
-          stroke="var(--color-brand)"
+          stroke={ringStrokes[tone]}
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={c}
@@ -283,5 +296,196 @@ export function EmptyState({
       <p className="mt-3 text-sm font-semibold text-ink-2">{title}</p>
       {children && <p className="mt-1 max-w-[16rem] text-xs text-ink-4">{children}</p>}
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ Drawer
+ * The review panel slides in over the queue rather than sitting beside it,
+ * so the list gets the full width and only one thing asks for attention.
+ */
+
+export function Drawer({
+  open,
+  onClose,
+  label,
+  header,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** Accessible name — the proposal being reviewed. */
+  label: string;
+  /** Pinned above the scrolling body: stepper and close. */
+  header?: ReactNode;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    // The list behind must not scroll under the panel.
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div
+        className="animate-fade absolute inset-0 bg-ink/25 backdrop-blur-[1px]"
+        onClick={onClose}
+        aria-hidden
+      />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        className="animate-slide-in relative flex h-full w-full min-w-0 flex-col border-l border-line bg-canvas shadow-2xl sm:max-w-[576px]"
+      >
+        {header && (
+          <div className="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-3 py-2.5">
+            {header}
+            <button
+              onClick={onClose}
+              aria-label="Close"
+              className="ml-auto grid h-8 w-8 shrink-0 place-items-center rounded-full text-ink-3 transition-colors hover:bg-muted-soft"
+            >
+              <Icon name="x" size={17} />
+            </button>
+          </div>
+        )}
+        {children}
+      </aside>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------- Collapsible
+ * Detail a reviewer only wants when they disagree with the headline — folded
+ * to one line each so the decision stays on the first screen.
+ */
+
+export function Collapsible({
+  title,
+  hint,
+  icon,
+  defaultOpen = false,
+  children,
+}: {
+  title: string;
+  /** A count or short status, shown on the closed row. */
+  hint?: string;
+  icon?: IconName;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <Card className="overflow-hidden">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 px-3.5 py-3 text-left transition-colors hover:bg-muted-soft/40"
+      >
+        {icon && <Icon name={icon} size={15} className="shrink-0 text-ink-4" />}
+        <span className="text-[13px] font-semibold text-ink">{title}</span>
+        {hint && (
+          <span className="rounded-full bg-muted-soft px-2 py-0.5 text-[11px] font-semibold text-ink-3">
+            {hint}
+          </span>
+        )}
+        <Icon
+          name={open ? "chevron-up" : "chevron-down"}
+          size={16}
+          className="ml-auto shrink-0 text-ink-4"
+        />
+      </button>
+      {open && <div className="border-t border-line p-3.5">{children}</div>}
+    </Card>
+  );
+}
+
+/* ------------------------------------------------------------------ Avatar
+ * Nobody in this prototype has uploaded a photo, so the picture is built
+ * from the name: initials on a colour picked from the name itself, which
+ * stays the same for that person everywhere they appear.
+ */
+
+const avatarTones = [
+  "bg-brand-soft text-brand-dark",
+  "bg-info-soft text-info",
+  "bg-warn-soft text-warn",
+  "bg-[#f1eafc] text-[#7347b8]",
+  "bg-danger-soft text-danger",
+];
+
+/** "Campus Career Fair" → "CC", "northbridge" → "NO". */
+export function initials(name: string): string {
+  const words = name.trim().split(/[\s.@_-]+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
+  return (words[0]![0]! + words[1]![0]!).toUpperCase();
+}
+
+function toneFor(name: string): string {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return avatarTones[hash % avatarTones.length]!;
+}
+
+export function Avatar({
+  name,
+  icon,
+  src,
+  srcClassName,
+  srcWidth = 0.62,
+  tone,
+  size = 40,
+  className,
+}: {
+  /** Whose picture this is — drives both the initials and the colour. */
+  name: string;
+  /** Use a symbol instead of initials, for a team rather than a person. */
+  icon?: IconName;
+  /** A logo to show instead of initials. Wins over icon. */
+  src?: string;
+  /** Extra classes for the logo, e.g. `brightness-0 invert` to whiten it. */
+  srcClassName?: string;
+  /** How much of the circle's width the logo spans. */
+  srcWidth?: number;
+  /** Overrides the colour picked from the name. */
+  tone?: string;
+  size?: number;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden
+      title={name}
+      style={{ width: size, height: size }}
+      className={cn(
+        "grid shrink-0 place-items-center rounded-full font-bold",
+        tone ?? toneFor(name),
+        className
+      )}
+    >
+      {src ? (
+        <img
+          src={src}
+          alt=""
+          style={{ width: Math.round(size * srcWidth) }}
+          className={cn("h-auto", srcClassName)}
+        />
+      ) : icon ? (
+        <Icon name={icon} size={Math.round(size * 0.45)} />
+      ) : (
+        <span style={{ fontSize: Math.round(size * 0.36) }}>{initials(name)}</span>
+      )}
+    </span>
   );
 }

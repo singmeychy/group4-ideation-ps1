@@ -1,25 +1,22 @@
 import type { Proposal, Scores } from "../types/proposal";
 import { BOOTH_SPOTS, CADENCES, PARTNER_KINDS, codeValue } from "./partner";
+import { WEIGHT_KEYS, type ScoringConfig } from "./scoring";
 
-export const WEIGHTS: Record<keyof Scores, number> = {
-  audienceFit: 0.3,
-  ridePotential: 0.25,
-  visibility: 0.2,
-  mutualBenefit: 0.15,
-  longTerm: 0.1,
-};
-
-export function totalScore(scores: Scores): number {
-  const sum = (Object.keys(WEIGHTS) as (keyof Scores)[]).reduce(
-    (acc, key) => acc + scores[key] * WEIGHTS[key],
+/**
+ * The weights, bands and lane thresholds are admin-owned, so every function
+ * that depends on them takes the live config rather than reading a constant.
+ */
+export function totalScore(scores: Scores, cfg: ScoringConfig): number {
+  const sum = WEIGHT_KEYS.reduce(
+    (acc, key) => acc + scores[key] * cfg.weights[key],
     0
   );
   return Math.round(sum);
 }
 
-export function fitLabel(score: number): string {
-  if (score >= 80) return "Strong fit";
-  if (score >= 65) return "Good fit";
+export function fitLabel(score: number, cfg: ScoringConfig): string {
+  if (score >= cfg.strongFit) return "Strong fit";
+  if (score >= cfg.goodFit) return "Good fit";
   return "Needs review";
 }
 
@@ -104,9 +101,26 @@ export function scoreInsights(scores: Scores): Insight[] {
   return [...strengths, ...concerns];
 }
 
+/**
+ * Which way the score points. Named rather than inferred from the number at
+ * each call site, so the wording and the colour can never drift apart — a
+ * recommendation to decline must not be dressed in the approve colour.
+ */
+export type Verdict = "approve" | "negotiate" | "decline";
+
+export function verdict(total: number, cfg: ScoringConfig): Verdict {
+  if (total >= cfg.strongFit) return "approve";
+  if (total >= cfg.goodFit) return "negotiate";
+  return "decline";
+}
+
+const RECOMMENDATIONS: Record<Verdict, string> = {
+  approve: "Recommended: approve",
+  negotiate: "Recommended: negotiate the details",
+  decline: "Recommended: decline or ask for more",
+};
+
 /** The action the tool suggests — the reviewer still decides. */
-export function recommendation(total: number): string {
-  if (total >= 80) return "Recommended: approve";
-  if (total >= 65) return "Recommended: negotiate the details";
-  return "Recommended: decline or ask for more";
+export function recommendation(total: number, cfg: ScoringConfig): string {
+  return RECOMMENDATIONS[verdict(total, cfg)];
 }

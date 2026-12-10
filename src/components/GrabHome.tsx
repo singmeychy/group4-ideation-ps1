@@ -1,11 +1,12 @@
 import Icon, { type IconName } from "./Icon";
 import { cn } from "../lib/cn";
+import partnershipIcon from "../assets/partnership.png";
 
 interface Props {
   onOpenEvents: () => void;
 }
 
-const apps: { id: string; icon: IconName; label: string }[] = [
+const apps: { id: string; icon: IconName; img?: string; label: string }[] = [
   { id: "transport", icon: "car", label: "Transport" },
   { id: "express", icon: "send", label: "Express" },
   { id: "mart", icon: "store", label: "Mart" },
@@ -15,7 +16,7 @@ const apps: { id: string; icon: IconName; label: string }[] = [
   { id: "mall", icon: "tag", label: "Mall" },
   { id: "ridelater", icon: "calendar", label: "Ride later" },
   { id: "more", icon: "grid", label: "More" },
-  { id: "events", icon: "handshake", label: "Partnership" },
+  { id: "events", icon: "handshake", img: partnershipIcon, label: "Partnership" },
 ];
 
 const navItems: { icon: IconName; label: string; active?: boolean }[] = [
@@ -68,7 +69,15 @@ export default function GrabHome({ onOpenEvents }: Props) {
                       : "bg-canvas text-ink-4"
                   )}
                 >
-                  <Icon name={app.icon} size={20} />
+                  {app.img ? (
+                    <img
+                      src={app.img}
+                      alt=""
+                      className="w-[26px] brightness-0 invert"
+                    />
+                  ) : (
+                    <Icon name={app.icon} size={20} />
+                  )}
                   {live && (
                     <span className="absolute -right-2 -top-1.5 rounded-full bg-[#e03131] px-1.5 py-px text-[8px] font-bold tracking-wide text-white">
                       NEW
@@ -94,7 +103,7 @@ export default function GrabHome({ onOpenEvents }: Props) {
           className="mt-4 flex w-full items-center gap-3 rounded-card border border-brand-line bg-brand-soft p-3.5 text-left"
         >
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand text-white">
-            <Icon name="handshake" size={20} />
+            <img src={partnershipIcon} alt="" className="w-[24px] brightness-0 invert" />
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold text-ink">

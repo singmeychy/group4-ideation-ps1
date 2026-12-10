@@ -1,8 +1,11 @@
 import ChatThread from "./ChatThread";
 import Icon from "./Icon";
-import { Badge, Card, SectionTitle } from "./ui";
+import { Avatar, Badge, Card, SectionTitle } from "./ui";
 import { cn } from "../lib/cn";
 import { GENERAL_THREAD, useThreads } from "../lib/threads";
+import { counterAsks, organizerName } from "../lib/partner";
+import { useProposals } from "../context/proposalStore";
+import type { Proposal } from "../types/proposal";
 
 const when = (t: number) => {
   const d = new Date(t);
@@ -19,7 +22,10 @@ interface Props {
 
 export default function StaffMessages({ threadId, onSelect }: Props) {
   const threads = useThreads();
+  const { proposals } = useProposals();
   const selected = threads.find((t) => t.id === threadId) ?? null;
+  // The general inbox has no proposal behind it, so it has nothing to ask for.
+  const proposal = proposals.find((p) => p.id === threadId) ?? null;
 
   return (
     <div className="space-y-5">
@@ -48,16 +54,16 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
                     active ? "bg-brand-soft" : "hover:bg-canvas"
                   )}
                 >
-                  <span
-                    className={cn(
-                      "grid h-9 w-9 shrink-0 place-items-center rounded-full",
-                      general
-                        ? "bg-muted-soft text-ink-3"
-                        : "bg-brand-soft text-brand-dark"
-                    )}
-                  >
-                    <Icon name={general ? "chat" : "users"} size={17} />
-                  </span>
+                  {general ? (
+                    <Avatar
+                      name="General inquiries"
+                      icon="chat"
+                      tone="bg-muted-soft text-ink-3"
+                      size={36}
+                    />
+                  ) : (
+                    <Avatar name={organizerName(t.subtitle)} size={36} />
+                  )}
 
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
@@ -83,7 +89,7 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
         </div>
 
         {/* Selected conversation */}
-        <div className={cn(!threadId && "hidden xl:block")}>
+        <div className={cn("min-w-0", !threadId && "hidden xl:block")}>
           {threadId && (
             <button
               onClick={() => onSelect(null)}
@@ -97,12 +103,15 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
           {selected ? (
             <div className="space-y-3">
               <Card className="flex items-center gap-3 p-3.5">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-dark">
-                  <Icon
-                    name={selected.id === GENERAL_THREAD ? "chat" : "users"}
-                    size={19}
+                {selected.id === GENERAL_THREAD ? (
+                  <Avatar
+                    name="General inquiries"
+                    icon="chat"
+                    tone="bg-muted-soft text-ink-3"
                   />
-                </span>
+                ) : (
+                  <Avatar name={organizerName(selected.subtitle)} />
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[14px] font-bold text-ink">
                     {selected.title}
@@ -116,7 +125,13 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
                 </Badge>
               </Card>
 
-              <ChatThread key={selected.id} proposalId={selected.id} as="staff" tall />
+              <ChatThread
+                key={selected.id}
+                proposalId={selected.id}
+                as="staff"
+                tall
+                quickReplies={proposal && <CounterAskBar proposal={proposal} />}
+              />
             </div>
           ) : (
             <Card className="flex min-h-[320px] flex-col items-center justify-center border-dashed px-6 text-center">
@@ -132,6 +147,49 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
             </Card>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/* --------------------------------------------------------- CounterAskBar */
+
+/**
+ * "What can Grab ask for in return?" — the gaps in an offer, turned into
+ * ready lines. They sit above the input, where the reply is being written,
+ * rather than on the review screen where there is nothing to send them to.
+ */
+function CounterAskBar({ proposal }: { proposal: Proposal }) {
+  const { dispatch } = useProposals();
+  const asks = counterAsks(proposal);
+
+  if (proposal.status === "rejected" || asks.length === 0) return null;
+
+  /** Sends the line and moves the proposal into negotiation in one tap. */
+  function send(text: string) {
+    dispatch({ type: "sendMessage", proposalId: proposal.id, from: "staff", text });
+    if (proposal.status === "new") {
+      dispatch({ type: "setStatus", id: proposal.id, status: "negotiating" });
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      <span className="shrink-0 text-[10.5px] font-semibold uppercase tracking-wide text-ink-4">
+        Ask for
+      </span>
+      <div className="no-scrollbar flex gap-1.5 overflow-x-auto [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)]">
+        {asks.map((a) => (
+          <button
+            key={a.label}
+            onClick={() => send(a.message)}
+            title={a.message}
+            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-ink-2 transition-colors hover:border-brand-line hover:bg-brand-soft hover:text-brand-dark"
+          >
+            <Icon name="send" size={11} />
+            {a.label}
+          </button>
+        ))}
       </div>
     </div>
   );

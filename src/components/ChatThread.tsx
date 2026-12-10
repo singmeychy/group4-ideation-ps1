@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useProposals } from "../context/proposalStore";
 import type { Sender } from "../types/message";
 import Icon from "./Icon";
+import { Avatar } from "./ui";
+import grabLogo from "../assets/grab-logo.svg";
+import { organizerName } from "../lib/partner";
 import { cn } from "../lib/cn";
 
 interface Props {
@@ -10,17 +14,27 @@ interface Props {
   tall?: boolean;
   /** Stretch to the height of the parent instead of using a fixed height. */
   fill?: boolean;
+  /**
+   * Ready lines to send, shown right above the input where a reply is
+   * actually being written rather than on a different screen.
+   */
+  quickReplies?: ReactNode;
 }
 
 const time = (t: number) =>
   new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-export default function ChatThread({ proposalId, as, tall, fill }: Props) {
-  const { messages, dispatch } = useProposals();
+export default function ChatThread({ proposalId, as, tall, fill, quickReplies }: Props) {
+  const { messages, proposals, dispatch } = useProposals();
   const [text, setText] = useState("");
   const boxRef = useRef<HTMLDivElement>(null);
 
   const thread = messages.filter((m) => m.proposalId === proposalId);
+
+  // Who is on the other end. The general inbox has no proposal behind it,
+  // so the organizer there is someone who has not applied yet.
+  const proposal = proposals.find((p) => p.id === proposalId);
+  const organizer = proposal ? organizerName(proposal.contactEmail) : "";
 
   useEffect(() => {
     if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight;
@@ -55,13 +69,25 @@ export default function ChatThread({ proposalId, as, tall, fill }: Props) {
           </p>
         )}
 
-        {thread.map((m) => {
+        {thread.map((m, i) => {
           const mine = m.from === as;
+          // Only the first of a run carries the picture; the rest keep the
+          // indent so the column of bubbles still lines up.
+          const first = thread[i - 1]?.from !== m.from;
           return (
             <div
               key={m.id}
-              className={cn("flex animate-fade", mine ? "justify-end" : "justify-start")}
+              className={cn(
+                "flex animate-fade items-end gap-2",
+                mine ? "justify-end" : "justify-start"
+              )}
             >
+              {!mine &&
+                (first ? (
+                  <SenderPic from={m.from} organizer={organizer} />
+                ) : (
+                  <span className="w-7 shrink-0" />
+                ))}
               <div
                 className={cn(
                   "max-w-[82%] px-3 py-2 text-[13px] leading-snug shadow-soft",
@@ -85,7 +111,16 @@ export default function ChatThread({ proposalId, as, tall, fill }: Props) {
         })}
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 border-t border-line p-2.5">
+      {quickReplies && (
+        <div className="shrink-0 border-t border-line px-2.5 pt-2.5">{quickReplies}</div>
+      )}
+
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-2 p-2.5",
+          !quickReplies && "border-t border-line"
+        )}
+      >
         <input
           className="h-10 flex-1 rounded-full border border-line bg-canvas px-3.5 text-[13px] text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-brand focus:bg-surface"
           placeholder="Type a message"
@@ -103,5 +138,29 @@ export default function ChatThread({ proposalId, as, tall, fill }: Props) {
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * The other party's picture. Grab is a team rather than a person, so it
+ * keeps its mark instead of initials.
+ */
+function SenderPic({ from, organizer }: { from: Sender; organizer: string }) {
+  if (from === "staff") {
+    return (
+      <Avatar
+        name="Grab Partnership Team"
+        src={grabLogo}
+        srcClassName="brightness-0 invert"
+        srcWidth={0.66}
+        tone="bg-brand"
+        size={30}
+      />
+    );
+  }
+  return organizer ? (
+    <Avatar name={organizer} size={28} />
+  ) : (
+    <Avatar name="Organizer" icon="users" tone="bg-muted-soft text-ink-3" size={28} />
   );
 }

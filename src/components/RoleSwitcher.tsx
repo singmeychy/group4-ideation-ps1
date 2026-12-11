@@ -55,8 +55,8 @@ export default function RoleSwitcher({ role, onChange, device, onDeviceChange }:
                   )}
                 >
                   <Icon name={d.icon} size={14} className="shrink-0" />
-                  {/* On a 320px screen the icons carry it; the labels do not fit. */}
-                  <span className="hidden xs:inline">{d.label}</span>
+                  {/* Two tablists only fit side by side once there is room for them. */}
+                  <span className="hidden sm:inline">{d.label}</span>
                 </button>
               );
             })}

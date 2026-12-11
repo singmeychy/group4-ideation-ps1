@@ -9,7 +9,6 @@ import Icon, { type IconName } from "./Icon";
 import { Badge, Card, Meter, SectionTitle } from "./ui";
 import type { StaffSection } from "./StaffNav";
 import { cn } from "../lib/cn";
-import { BudgetSummary } from "./StaffBudget";
 
 interface Props {
   onOpenProposal: (id: string) => void;
@@ -118,13 +117,8 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
         })}
       </div>
 
-      <section>
-        <SectionTitle>Budget this month</SectionTitle>
-        <BudgetSummary />
-      </section>
-
       <div className="grid min-w-0 gap-5 lg:grid-cols-2">
-        <section>
+        <section className="min-w-0">
           <SectionTitle>Summary</SectionTitle>
           <Card className="divide-y divide-line">
             {PIPELINE.map((group) => {
@@ -155,7 +149,7 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
           </Card>
         </section>
 
-        <section>
+        <section className="min-w-0">
           <SectionTitle>Review queue</SectionTitle>
           {queue.length === 0 ? (
             <Card className="p-6 text-center">

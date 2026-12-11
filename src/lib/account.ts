@@ -23,6 +23,24 @@ export const ORGANIZER: Account = {
 };
 
 /**
+ * The Grab side is the opposite case: the console is an internal tool, so a
+ * reviewer signs in, and the demo needs one real-looking staff identity.
+ */
+export const STAFF: Account = {
+  name: "Lina Sok",
+  org: "Grab Cambodia",
+  email: "lina.sok@grab.com",
+  phone: "+855 77 889 900",
+  role: "Partnership reviewer",
+};
+
+/** Only work addresses reach the console. */
+export const STAFF_DOMAIN = "grab.com";
+
+/** The one-time code the demo accepts, shown on screen so no demo stalls. */
+export const STAFF_DEMO_CODE = "12345";
+
+/**
  * The signed-in organizer is always Grab-green, rather than taking the
  * colour the avatar picks from a name: it is the one account in the app.
  */

@@ -1,101 +1,154 @@
 import { useProposals } from "../context/proposalStore";
-import { totalScore } from "../lib/score";
-import type { ScoringConfig } from "../lib/scoring";
-import { PARTNER_KINDS, TRACKS, daysWaiting, reviewTrack } from "../lib/partner";
-import type { Proposal, ProposalStatus, ReviewTrack } from "../types/proposal";
+import type { Proposal } from "../types/proposal";
+import { meritValue } from "../lib/valuation";
+import { inReview, queueStage, staffStatus } from "../lib/status";
+import { PARTNER_KINDS } from "../lib/partner";
+import { countdown, daysUntil, eventOver } from "../lib/dates";
+import { usd } from "../lib/promo";
 import Icon, { type IconName } from "./Icon";
 import { Badge, Card, Meter, SectionTitle } from "./ui";
+import type { StaffSection } from "./StaffNav";
 import { cn } from "../lib/cn";
+import { BudgetSummary } from "./StaffBudget";
 
 interface Props {
   onOpenProposal: (id: string) => void;
+  onOpenSection: (section: StaffSection) => void;
 }
 
-const pipeline: { status: ProposalStatus; label: string }[] = [
-  { status: "new", label: "Needs review" },
-  { status: "negotiating", label: "Negotiating" },
-  { status: "approved", label: "Approved" },
-  { status: "rejected", label: "Declined" },
+type Match = (p: Proposal) => boolean;
+const is = (...statuses: Proposal["status"][]): Match => (p) => statuses.includes(p.status);
+
+/** The pipeline under the same statuses as the Proposals list. */
+const PIPELINE: { label: string; match: Match; steps: { label: string; match: Match }[] }[] = [
+  { label: "New", match: is("submitted"), steps: [] },
+  {
+    label: "In review",
+    match: (p) => queueStage(p.status) === "review",
+    steps: [
+      { label: "Reviewing", match: is("in_review", "organizer_countered") },
+      { label: "Waiting on organizer", match: is("offer_sent") },
+      { label: "Grab approval", match: is("offer_accepted", "pending_approval") },
+      { label: "Agreement", match: is("approved", "agreement_sent") },
+    ],
+  },
+  { label: "Approved", match: (p) => queueStage(p.status) === "approved", steps: [] },
+  { label: "Declined", match: (p) => queueStage(p.status) === "declined", steps: [] },
 ];
 
-export default function StaffOverview({ onOpenProposal }: Props) {
-  const { proposals, scoring } = useProposals();
+export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) {
+  const { proposals, pastDeals, scoring } = useProposals();
 
-  const redeemed = proposals.reduce((n, p) => n + (p.promo?.redeemed ?? 0), 0);
-  const reach = proposals
-    .filter((p) => p.status === "approved")
-    .reduce((n, p) => n + p.audienceSize, 0);
+  const review = proposals.filter((p) => inReview(p.status));
+  const offers = proposals.filter((p) => p.status === "offer_sent");
+  const approvals = proposals.filter(
+    (p) => p.status === "pending_approval" || p.status === "offer_accepted"
+  );
+  const agreements = proposals.filter(
+    (p) => p.status === "approved" || p.status === "agreement_sent"
+  );
 
-  const waitingNew = proposals.filter((p) => p.status === "new");
-  const lanes: ReviewTrack[] = ["fast", "standard", "strategic"];
-  const byLane = (lane: ReviewTrack) =>
-    waitingNew
-      .filter((p) => reviewTrack(p, scoring) === lane)
-      .sort((a, b) => score(b, scoring) - score(a, scoring));
-
-  const stats: { icon: IconName; label: string; value: string; note: string }[] = [
+  const stats: {
+    icon: IconName;
+    label: string;
+    value: string;
+    go?: StaffSection;
+  }[] = [
     {
-      icon: "sparkle",
-      label: "Fast track",
-      value: String(byLane("fast").length),
-      note: "small asks, decide today",
+      icon: "clipboard",
+      label: "To review",
+      value: String(review.length),
+      go: "proposals",
     },
     {
-      icon: "clock",
-      label: "Needs review",
-      value: String(waitingNew.length),
-      note: "waiting on a decision",
+      icon: "send",
+      label: "Waiting on organizer",
+      value: String(offers.length),
+      go: "proposals",
     },
     {
-      icon: "users",
-      label: "Guest reach",
-      value: reach.toLocaleString(),
-      note: "across approved events",
+      icon: "shield",
+      label: "Grab approval",
+      value: String(approvals.length),
+      go: "approvals",
     },
     {
-      icon: "car",
-      label: "Codes redeemed",
-      value: String(redeemed),
-      note: "rides booked with a promo",
+      icon: "pen",
+      label: "Agreement",
+      value: String(agreements.length),
+      go: "agreements",
     },
   ];
+
+  // Soonest event first: the ones that run out of time come to the top.
+  const soon = (p: Proposal) =>
+    eventOver(p.date, p.endDate) ? 1e6 - daysUntil(p.date) : daysUntil(p.date);
+  const queue = [...review].sort((a, b) => soon(a) - soon(b));
 
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-xl font-bold text-ink">Overview</h2>
-        <p className="mt-0.5 text-[13px] text-ink-3">
-          Every event proposal sent to Grab, scored and ready to action.
-        </p>
+        <h2 className="text-xl font-medium text-ink">Overview</h2>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        {stats.map((s) => (
-          <Card key={s.label} className="p-3.5">
-            <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-ink-4">
-              <Icon name={s.icon} size={13} />
-              {s.label}
-            </p>
-            <p className="tnum mt-1 text-2xl font-bold text-ink">{s.value}</p>
-            <p className="mt-0.5 text-[11px] text-ink-4">{s.note}</p>
-          </Card>
-        ))}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {stats.map((s) => {
+          const inner = (
+            <>
+              <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-4">
+                <Icon name={s.icon} size={13} />
+                {s.label}
+              </p>
+              <p className="tnum mt-1 text-2xl font-medium text-ink">{s.value}</p>
+            </>
+          );
+          return s.go ? (
+            <button
+              key={s.label}
+              onClick={() => onOpenSection(s.go!)}
+              className="rounded-card border border-line bg-surface p-3.5 text-left shadow-soft transition-colors hover:border-brand-line"
+            >
+              {inner}
+            </button>
+          ) : (
+            <Card key={s.label} className="p-3.5">
+              {inner}
+            </Card>
+          );
+        })}
       </div>
+
+      <section>
+        <SectionTitle>Budget this month</SectionTitle>
+        <BudgetSummary />
+      </section>
 
       <div className="grid min-w-0 gap-5 lg:grid-cols-2">
         <section>
-          <SectionTitle hint={`${proposals.length} total`}>Pipeline</SectionTitle>
-          <Card className="space-y-3 p-4">
-            {pipeline.map((row) => {
-              const n = proposals.filter((p) => p.status === row.status).length;
+          <SectionTitle>Summary</SectionTitle>
+          <Card className="divide-y divide-line">
+            {PIPELINE.map((group) => {
+              const n = proposals.filter(group.match).length;
               const pct = proposals.length ? (n / proposals.length) * 100 : 0;
               return (
-                <div key={row.status}>
-                  <div className="mb-1 flex items-baseline justify-between text-[12px]">
-                    <span className="text-ink-2">{row.label}</span>
-                    <span className="tnum font-semibold text-ink">{n}</span>
+                <div key={group.label} className="p-4">
+                  <div className="mb-1.5 flex items-baseline justify-between text-[13px]">
+                    <span className="font-medium text-ink">{group.label}</span>
+                    <span className="tnum font-medium text-ink">{n}</span>
                   </div>
                   <Meter value={pct} />
+                  {group.steps.length > 0 && (
+                    <ul className="mt-2.5 space-y-1.5 border-l border-line pl-3">
+                      {group.steps.map((step) => (
+                        <li key={step.label} className="flex items-baseline justify-between text-[13px]">
+                          <span className="text-ink-3">{step.label}</span>
+                          <span className="tnum text-ink-2">
+                            {proposals.filter(step.match).length}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               );
             })}
@@ -103,90 +156,49 @@ export default function StaffOverview({ onOpenProposal }: Props) {
         </section>
 
         <section>
-          <SectionTitle hint={`${waitingNew.length} waiting`}>
-            Review queue
-          </SectionTitle>
-          {waitingNew.length === 0 ? (
+          <SectionTitle>Review queue</SectionTitle>
+          {queue.length === 0 ? (
             <Card className="p-6 text-center">
               <Icon name="check-circle" size={22} className="mx-auto text-brand" />
-              <p className="mt-2 text-[13px] font-semibold text-ink-2">Queue is clear</p>
-              <p className="mt-0.5 text-[11.5px] text-ink-4">
-                Every proposal has a decision.
-              </p>
+              <p className="mt-2 text-[13px] font-medium text-ink-2">Queue is clear</p>
             </Card>
           ) : (
-            <div className="space-y-3">
-              {lanes.map((lane) => {
-                const rows = byLane(lane);
-                if (rows.length === 0) return null;
-                const view = TRACKS[lane];
+            <Card className="divide-y divide-line">
+              {queue.map((p) => {
+                const when = countdown(p.date, p.endDate);
+                const est = p.scores ? meritValue(p, pastDeals, scoring) : null;
                 return (
-                  <Card key={lane}>
-                    <div className="flex items-center gap-2 border-b border-line px-3.5 py-2.5">
-                      <Badge tone={view.tone}>{view.label}</Badge>
-                      <span className="text-[11.5px] text-ink-3">{view.sla}</span>
-                      <span className="tnum ml-auto text-[12px] font-semibold text-ink">
-                        {rows.length}
+                  <button
+                    key={p.id}
+                    onClick={() => onOpenProposal(p.id)}
+                    className="flex w-full items-center gap-3 p-3.5 text-left transition-colors hover:bg-canvas"
+                  >
+                    <span className="tnum grid h-10 min-w-[58px] shrink-0 place-items-center rounded-xl bg-muted-soft px-2 text-[13px] font-medium text-ink-2">
+                      {est ? usd(est.mid) : "…"}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium text-ink">{p.eventName}</span>
+                      <span className="block truncate text-[12px] text-ink-3">
+                        {PARTNER_KINDS[p.partnerKind].short} · {p.audienceSize.toLocaleString()} guests
                       </span>
-                    </div>
-                    <div className="divide-y divide-line">
-                      {rows.map((p) => (
-                        <QueueRow key={p.id} proposal={p} onOpen={onOpenProposal} />
-                      ))}
-                    </div>
-                  </Card>
+                    </span>
+                    <Badge tone={staffStatus[p.status].tone}>{staffStatus[p.status].label}</Badge>
+                    <span
+                      className={cn(
+                        "tnum w-[76px] shrink-0 whitespace-nowrap text-right text-[12px] font-medium",
+                        when.tone === "soon" ? "text-warn" : when.tone === "past" ? "text-ink-4" : "text-ink-2"
+                      )}
+                    >
+                      {when.label}
+                    </span>
+                    <Icon name="arrow-right" size={16} className="shrink-0 text-ink-4" />
+                  </button>
                 );
               })}
-            </div>
+            </Card>
           )}
         </section>
       </div>
     </div>
-  );
-}
-
-const score = (p: Proposal, cfg: ScoringConfig) =>
-  p.scores ? totalScore(p.scores, cfg) : 0;
-
-/** One line in the queue: the score, who it is, and how long they've waited. */
-function QueueRow({
-  proposal,
-  onOpen,
-}: {
-  proposal: Proposal;
-  onOpen: (id: string) => void;
-}) {
-  const { scoring } = useProposals();
-  const total = proposal.scores ? totalScore(proposal.scores, scoring) : null;
-  const waiting = daysWaiting(proposal);
-
-  return (
-    <button
-      onClick={() => onOpen(proposal.id)}
-      className="flex w-full items-center gap-3 p-3.5 text-left transition-colors hover:bg-canvas"
-    >
-      <span className="tnum grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-sm font-bold text-brand-dark">
-        {total ?? "—"}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-semibold text-ink">
-          {proposal.eventName}
-        </span>
-        <span className="block truncate text-[11.5px] text-ink-3">
-          {PARTNER_KINDS[proposal.partnerKind].label} ·{" "}
-          {proposal.audienceSize.toLocaleString()} guests ·{" "}
-          {proposal.codesNeeded.toLocaleString()} codes
-        </span>
-      </span>
-      <span
-        className={cn(
-          "shrink-0 text-[11.5px] whitespace-nowrap",
-          waiting >= 7 ? "font-semibold text-warn" : "text-ink-4"
-        )}
-      >
-        {waiting}d
-      </span>
-      <Icon name="arrow-right" size={16} className="shrink-0 text-ink-4" />
-    </button>
   );
 }

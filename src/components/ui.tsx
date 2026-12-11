@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import Icon, { type IconName } from "./Icon";
 import { cn } from "../lib/cn";
@@ -35,7 +35,7 @@ export function SectionTitle({
 }) {
   return (
     <div className="flex items-baseline justify-between gap-3 mb-2">
-      <h3 className="text-[13px] font-semibold uppercase tracking-wide text-ink-3">
+      <h3 className="text-[13px] font-medium text-ink-3">
         {children}
       </h3>
       {hint && <span className="text-[11px] text-ink-4">{hint}</span>}
@@ -67,7 +67,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap",
+        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium whitespace-nowrap",
         badgeTones[tone]
       )}
     >
@@ -113,13 +113,13 @@ export function Button({
 }: ButtonProps) {
   const sizes = {
     sm: "h-9 px-3 text-[13px] rounded-lg",
-    md: "h-11 px-4 text-sm rounded-xl",
-    lg: "h-12 px-5 text-[15px] rounded-xl",
+    md: "h-11 px-4 text-sm rounded-[10px]",
+    lg: "h-12 px-5 text-[15px] rounded-[10px]",
   };
   return (
     <button
       className={cn(
-        "inline-flex items-center justify-center gap-2 font-semibold transition-colors active:scale-[0.99]",
+        "inline-flex items-center justify-center gap-2 font-medium transition-colors active:scale-[0.99]",
         sizes[size],
         variants[variant],
         block && "w-full",
@@ -151,12 +151,12 @@ export function DataPoint({
 }) {
   return (
     <div className={cn("min-w-0", className)}>
-      <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-ink-4">
+      <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-4">
         {icon && <Icon name={icon} size={12} />}
         {label}
       </p>
       {loading ? (
-        <div className="mt-1.5 h-4 w-3/4 rounded bg-muted-soft animate-pulse" />
+        <div className="mt-1.5 h-4 w-3/4 rounded bg-muted-soft" />
       ) : (
         <p className="mt-0.5 text-sm text-ink leading-snug break-words">{value}</p>
       )}
@@ -183,64 +183,89 @@ export function Meter({ value, className }: { value: number; className?: string 
   );
 }
 
-/* --------------------------------------------------------------- ScoreRing */
+/* ---------------------------------------------------------------- Fields */
 
-const ringStrokes: Record<RingTone, string> = {
-  brand: "var(--color-brand)",
-  info: "var(--color-info)",
-  danger: "var(--color-danger)",
-};
-
-export type RingTone = "brand" | "info" | "danger";
-
-export function ScoreRing({
-  value,
+export function FieldLabel({
   label,
-  size = 92,
-  tone = "brand",
+  hint,
+  children,
+  className,
 }: {
-  value: number;
-  label?: string;
-  size?: number;
-  /** Must match the verdict — a weak score cannot read as a green light. */
-  tone?: RingTone;
+  label: string;
+  hint?: ReactNode;
+  children: ReactNode;
+  className?: string;
 }) {
-  const stroke = 8;
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
   return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="-rotate-90">
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke="var(--color-muted-soft)"
-          strokeWidth={stroke}
-        />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke={ringStrokes[tone]}
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c - (c * Math.max(0, Math.min(100, value))) / 100}
-          style={{ transition: "stroke-dashoffset 700ms cubic-bezier(.22,1,.36,1)" }}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="tnum text-2xl font-bold leading-none text-ink">{value}</span>
-        {label && (
-          <span className="mt-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-4">
-            {label}
-          </span>
-        )}
-      </div>
-    </div>
+    <label className={cn("block min-w-0", className)}>
+      <span className="mb-1 flex items-baseline justify-between gap-2">
+        <span className="text-[11px] font-medium text-ink-4">
+          {label}
+        </span>
+        {hint && <span className="text-[11px] text-ink-4">{hint}</span>}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+/* --------------------------------------------------------------- AiLabel
+ * Everything the AI wrote carries this, so nobody mistakes a draft for a
+ * decision or a fact.
+ */
+
+export function AiLabel() {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-ink-3">
+      <AiSpark />
+      Generated by AI
+    </span>
+  );
+}
+
+/** A four-point spark, the mark used for anything the AI wrote. */
+export function AiSpark({ size = 13 }: { size?: number }) {
+  const id = useId();
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className="shrink-0">
+      <defs>
+        <linearGradient id={id} x1="2" y1="22" x2="22" y2="2" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#4285f4" />
+          <stop offset="1" stopColor="#9b72cb" />
+        </linearGradient>
+      </defs>
+      <path
+        fill={`url(#${id})`}
+        d="M12 2c.6 5.4 4.6 9.4 10 10-5.4.6-9.4 4.6-10 10-.6-5.4-4.6-9.4-10-10 5.4-.6 9.4-4.6 10-10z"
+      />
+    </svg>
+  );
+}
+
+/* ------------------------------------------------------------------- Stat */
+
+export function Stat({
+  icon,
+  label,
+  value,
+  note,
+  className,
+}: {
+  icon?: IconName;
+  label: string;
+  value: ReactNode;
+  note?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <Card className={cn("p-3.5", className)}>
+      <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-4">
+        {icon && <Icon name={icon} size={13} />}
+        {label}
+      </p>
+      <p className="tnum mt-1 text-2xl font-medium text-ink">{value}</p>
+      {note && <p className="mt-0.5 text-[11px] text-ink-4">{note}</p>}
+    </Card>
   );
 }
 
@@ -269,7 +294,7 @@ export function ScreenHeader({
         </button>
       )}
       <div className="min-w-0 flex-1">
-        <h2 className="truncate text-[15px] font-bold leading-tight text-ink">{title}</h2>
+        <h2 className="truncate text-[15px] font-medium leading-tight text-ink">{title}</h2>
         {subtitle && <p className="truncate text-[11px] text-ink-3">{subtitle}</p>}
       </div>
       {right}
@@ -293,7 +318,7 @@ export function EmptyState({
       <div className="grid h-12 w-12 place-items-center rounded-full bg-muted-soft text-ink-4">
         <Icon name={icon} size={22} />
       </div>
-      <p className="mt-3 text-sm font-semibold text-ink-2">{title}</p>
+      <p className="mt-3 text-sm font-medium text-ink-2">{title}</p>
       {children && <p className="mt-1 max-w-[16rem] text-xs text-ink-4">{children}</p>}
     </div>
   );
@@ -393,9 +418,9 @@ export function Collapsible({
         className="flex w-full items-center gap-2 px-3.5 py-3 text-left transition-colors hover:bg-muted-soft/40"
       >
         {icon && <Icon name={icon} size={15} className="shrink-0 text-ink-4" />}
-        <span className="text-[13px] font-semibold text-ink">{title}</span>
+        <span className="text-[13px] font-medium text-ink">{title}</span>
         {hint && (
-          <span className="rounded-full bg-muted-soft px-2 py-0.5 text-[11px] font-semibold text-ink-3">
+          <span className="tnum text-[12px] text-ink-4">
             {hint}
           </span>
         )}
@@ -425,7 +450,7 @@ const avatarTones = [
 ];
 
 /** "Campus Career Fair" → "CC", "northbridge" → "NO". */
-export function initials(name: string): string {
+function initials(name: string): string {
   const words = name.trim().split(/[\s.@_-]+/).filter(Boolean);
   if (words.length === 0) return "?";
   if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
@@ -469,7 +494,7 @@ export function Avatar({
       title={name}
       style={{ width: size, height: size }}
       className={cn(
-        "grid shrink-0 place-items-center rounded-full font-bold",
+        "grid shrink-0 place-items-center rounded-full font-medium",
         tone ?? toneFor(name),
         className
       )}

@@ -1,243 +1,190 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useProposals } from "../context/proposalStore";
-import type { Proposal } from "../types/proposal";
-import {
-  SCORE_LABELS,
-  estimateScores,
-  fitLabel,
-  recommendation,
-  scoreInsights,
-  totalScore,
-  verdict,
-} from "../lib/score";
-import type { Verdict } from "../lib/score";
-import { WEIGHT_KEYS } from "../lib/scoring";
-import { staffStatus } from "../lib/status";
-import {
-  PARTNER_KINDS,
-  TRACKS,
-  codeValue,
-  daysWaiting,
-  proposalRef,
-  reviewTrack,
-} from "../lib/partner";
+import type { OfferTerms, PromoScheme, Proposal } from "../types/proposal";
+import { estimateScores } from "../lib/score";
+import { meritValue } from "../lib/valuation";
+import { recommendScheme, schemeCost } from "../lib/scheme";
+import { draftCounterproposal } from "../lib/counterproposal";
+import { inReview, reachedAt } from "../lib/status";
+import { PARTNER_KINDS, proposalRef } from "../lib/partner";
+import { discountById, usd } from "../lib/promo";
+import { formatDates, formatDay } from "../lib/dates";
 import Icon from "./Icon";
-import { Badge, Button, Card, Collapsible, Meter, ScoreRing } from "./ui";
-import type { RingTone } from "./ui";
+import { Button, Card } from "./ui";
+import { ReadingCard } from "./AiReview";
+import { DraftCard } from "./OfferEditor";
+import type { StaffSection } from "./StaffNav";
 import { cn } from "../lib/cn";
-import { formatDates } from "../lib/dates";
 
 /**
- * How each verdict is dressed. A recommendation to decline is never shown in
- * the brand green that elsewhere means "go" — the colour has to agree with
- * the word next to it, because the colour is what gets read first.
- */
-const VERDICT_STYLE: Record<Verdict, { strip: string; text: string; ring: RingTone }> = {
-  approve: {
-    strip: "border-brand-line bg-brand-soft",
-    text: "text-brand-dark",
-    ring: "brand",
-  },
-  negotiate: {
-    strip: "border-info-line bg-info-soft",
-    text: "text-info",
-    ring: "info",
-  },
-  decline: {
-    strip: "border-danger-line bg-danger-soft",
-    text: "text-danger",
-    ring: "danger",
-  },
-};
-
-/**
- * The review panel. It fills the drawer: a scrolling body with the three
- * things a decision needs, and the decision itself pinned to the bottom
- * where it is always in reach.
+ * The review panel. The AI checks the organizer and drafts the
+ * counterproposal; the value estimate and the offer itself are worked out in
+ * the Offer builder, and whatever was set there is what gets sent.
+ * Nothing here says "approve".
  */
 export default function ProposalDetail({
   proposal,
   onOpenChat,
-  onOpenPromos,
+  onOpenSection,
   onDecided,
+  draft: calcTerms,
+  onOpenCalculator,
 }: {
   proposal: Proposal;
+  /** The offer as last set in the Offer builder, if it was opened. */
+  draft?: OfferTerms;
+  /** Opens the Offer builder on this proposal. */
+  onOpenCalculator: () => void;
   /** Opens this proposal's thread in the Messages section. */
   onOpenChat: () => void;
-  /** Jumps to the Promos section, where the codes are set up. */
-  onOpenPromos: () => void;
-  /** Called after approve or decline, so the queue can move on by itself. */
-  onDecided?: (status: "approved" | "rejected") => void;
+  /** Jumps to Approvals or Agreements for the later stages. */
+  onOpenSection: (section: StaffSection) => void;
+  /** Called after an offer is sent or the proposal declined. */
+  onDecided?: (outcome: "sent" | "declined") => void;
 }) {
-  const { dispatch, messages, scoring } = useProposals();
+  const { dispatch, scoring, pastDeals } = useProposals();
   const body = useRef<HTMLDivElement>(null);
-  const thread = messages.filter((m) => m.proposalId === proposal.id);
-  const last = thread[thread.length - 1];
 
-  // A proposal arrives unscored; the pause stands in for Grab reading it.
-  // Only the score waits — everything the organizer typed is shown at once.
-  const isScoring = !proposal.scores;
+  // A proposal arrives unread; the pause stands in for the AI reading it.
+  // Everything the organizer typed is shown at once — only the AI waits.
+  const reading = !proposal.scores;
+  const reviewing = inReview(proposal.status);
 
   useEffect(() => {
-    if (!isScoring) return;
+    // Opening a new proposal is what starts its review.
+    dispatch({ type: "startReview", id: proposal.id });
+  }, [proposal.id, dispatch]);
+
+  useEffect(() => {
+    if (!reading) return;
     const timer = setTimeout(
-      () =>
-        dispatch({
-          type: "setScores",
-          id: proposal.id,
-          scores: estimateScores(proposal),
-        }),
+      () => dispatch({ type: "setScores", id: proposal.id, scores: estimateScores(proposal) }),
       1800
     );
     return () => clearTimeout(timer);
-  }, [isScoring, proposal, dispatch]);
+  }, [reading, proposal, dispatch]);
 
-  // The drawer stays open as the reviewer steps through the queue, so each
-  // new proposal has to start at its own header rather than mid-scroll.
   useEffect(() => {
     body.current?.scrollTo({ top: 0 });
   }, [proposal.id]);
 
-  const status = staffStatus[proposal.status];
-  const track = TRACKS[reviewTrack(proposal, scoring)];
-  const waiting = daysWaiting(proposal);
-  const overdue = waiting >= 7 && proposal.status === "new";
-  const total = proposal.scores ? totalScore(proposal.scores, scoring) : null;
-  const insights = proposal.scores ? scoreInsights(proposal.scores) : [];
-  // While scoring, nothing has been judged yet — stay neutral rather than
-  // implying a verdict the tool has not reached.
-  const style = total === null ? null : VERDICT_STYLE[verdict(total, scoring)];
+  const estimate = useMemo(
+    () => meritValue(proposal, pastDeals, scoring),
+    [proposal, pastDeals, scoring]
+  );
+  const rec = useMemo(
+    () => recommendScheme(proposal, estimate.mid, pastDeals),
+    [proposal, estimate.mid, pastDeals]
+  );
 
-  /** Records the decision, then hands the reviewer the next one waiting. */
-  function decide(status: "approved" | "rejected") {
-    dispatch({ type: "setStatus", id: proposal.id, status });
-    onDecided?.(status);
+  // A countered or sent-back offer starts from what was last on the table.
+  const startTerms = (): OfferTerms => {
+    if (!proposal.offer) return rec.terms;
+    const { value, scheme, asks, inKind } = proposal.offer;
+    return { value, scheme, asks, inKind };
+  };
+  const terms = calcTerms ?? startTerms();
+
+  // The draft follows the offer until the reviewer types in it.
+  const [variant, setVariant] = useState(0);
+  const [custom, setCustom] = useState<{ text: string; terms: string } | null>(null);
+  const [drafting, setDrafting] = useState(false);
+  const generated = draftCounterproposal(proposal, terms, variant);
+  const draft = custom?.text ?? generated;
+  const stale = custom !== null && custom.terms !== JSON.stringify(terms);
+
+  function regenerate() {
+    setDrafting(true);
+    setCustom(null);
+    setTimeout(() => {
+      setVariant((v) => v + 1);
+      setDrafting(false);
+    }, 700);
+  }
+
+  const cost = schemeCost(terms.scheme);
+
+  function sendOffer() {
+    dispatch({
+      type: "sendOffer",
+      id: proposal.id,
+      terms: { ...terms, inKind: terms.inKind.map((i) => i.trim()).filter(Boolean) },
+      message: draft.trim(),
+    });
+    onDecided?.("sent");
+  }
+
+
+  function decline() {
+    dispatch({ type: "setStatus", id: proposal.id, status: "declined" });
+    onDecided?.("declined");
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={body} className="scroll-quiet min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-        {/* Tier one: who, when, where, and how good a fit — no scrolling. */}
-        <div className="flex items-start gap-4">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge tone={track.tone} icon="clock">
-                {track.label} · {track.sla}
-              </Badge>
-              {proposal.status !== "new" && (
-                <Badge tone={status.tone}>{status.label}</Badge>
-              )}
-              <span
-                className={cn(
-                  "text-[11px] font-semibold",
-                  overdue ? "text-warn" : "text-ink-4"
-                )}
-              >
-                waiting {waiting}d
-              </span>
-            </div>
-
-            <h3 className="mt-2 text-xl font-bold leading-tight text-ink">
-              {proposal.eventName}
-            </h3>
-
-            {/* Never hidden behind a loading state — the organizer typed it. */}
-            <div className="mt-2 space-y-1 text-[13px] text-ink-2">
-              <p className="flex items-center gap-1.5">
-                <Icon name="calendar" size={14} className="shrink-0 text-ink-4" />
-                <span className="tnum font-medium">
-                  {formatDates(proposal.date, proposal.endDate)}
-                </span>
-              </p>
-              <p className="flex items-center gap-1.5">
-                <Icon name="location" size={14} className="shrink-0 text-ink-4" />
-                <span className="truncate font-medium">{proposal.location}</span>
-              </p>
-              <p className="flex items-center gap-1.5">
-                <Icon name="users" size={14} className="shrink-0 text-ink-4" />
-                <span className="truncate">
-                  {proposal.audienceSize.toLocaleString()} guests ·{" "}
-                  {PARTNER_KINDS[proposal.partnerKind].label.toLowerCase()}
-                </span>
-              </p>
-              <p className="flex items-center gap-1.5">
-                <Icon name="chat" size={14} className="shrink-0 text-ink-4" />
-                <span className="truncate">{proposal.contactEmail}</span>
-              </p>
-            </div>
+        {/* Who, when, where — straight from the form, never behind a loader. */}
+        <div>
+          <div className="flex items-start gap-2">
+            <h3 className="min-w-0 flex-1 text-2xl font-bold leading-tight text-ink">{proposal.eventName}</h3>
+            <span className="tnum mt-1.5 shrink-0 text-[11px] text-ink-4">{proposalRef(proposal.id)}</span>
           </div>
-
-          <div className="flex shrink-0 flex-col items-center gap-1">
-            {total === null ? (
-              <>
-                <div className="h-[84px] w-[84px] animate-pulse rounded-full bg-muted-soft" />
-                <p className="text-[11px] font-medium text-ink-4">Scoring…</p>
-              </>
-            ) : (
-              <>
-                <ScoreRing value={total} label="fit" size={84} tone={style!.ring} />
-                <p className={cn("text-[12px] font-bold", style!.text)}>
-                  {fitLabel(total, scoring)}
-                </p>
-              </>
-            )}
+          <div className="mt-2.5 grid gap-1.5 text-[15px] text-ink-2">
+            <Fact icon="calendar">{formatDates(proposal.date, proposal.endDate)}</Fact>
+            <Fact icon="location">{proposal.location}</Fact>
+            <Fact icon="users">
+              {proposal.audienceSize.toLocaleString()} guests ·{" "}
+              {PARTNER_KINDS[proposal.partnerKind].label.toLowerCase()}
+            </Fact>
+            <Fact icon="chat">{proposal.contactEmail}</Fact>
           </div>
         </div>
 
-        {/* What the tool suggests, stated once. */}
-        <div
-          className={cn(
-            "flex items-start gap-1.5 rounded-xl border px-3 py-2.5 text-[12.5px]",
-            style ? style.strip : "border-line bg-muted-soft"
-          )}
-        >
-          <Icon
-            name="sparkle"
-            size={14}
-            className={cn("mt-0.5 shrink-0", style ? style.text : "text-ink-4")}
-          />
-          <div className="min-w-0">
-            <p className={cn("font-semibold", style ? style.text : "text-ink-3")}>
-              {total === null ? "Reading the proposal…" : recommendation(total, scoring)}
+        {proposal.sentBackNote && reviewing && (
+          <div className="flex items-start gap-2 rounded-card border border-info-line bg-info-soft p-3.5 text-[13px]">
+            <Icon name="shield" size={14} className="mt-0.5 shrink-0 text-info" />
+            <p className="text-ink-2">
+              <span className="font-medium text-info">Sent back by approval (internal): </span>
+              {proposal.sentBackNote}
             </p>
-            {/* The lane's own guidance — a separate statement from the
-                score's, so it does not read as one contradictory line. */}
-            <p className="mt-0.5 text-[11.5px] text-ink-3">{track.note}</p>
           </div>
-        </div>
+        )}
 
-        {/* Tier two: the trade. If Grab puts this in, this comes back. */}
+        {/* The trade at a glance — what goes out against what comes back. */}
         <div className="grid min-w-0 gap-2.5 sm:grid-cols-2">
           <div className="rounded-xl border border-line bg-surface p-3.5 shadow-soft">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-4">
+            <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-4">
               <Icon name="wallet" size={13} />
-              Grab puts in
+              Key ask
             </p>
-            <p className="tnum mt-1 text-xl font-bold text-ink">
-              {proposal.codesNeeded.toLocaleString()} codes
+            <p className="tnum mt-1 text-xl font-medium text-ink">
+              {(proposal.offer && !reviewing ? proposal.offer.scheme.codes : terms.scheme.codes).toLocaleString()}{" "}
+              codes
             </p>
-            <p className="mt-0.5 text-[11.5px] text-ink-3">
-              ≈ ${codeValue(proposal.codesNeeded).toLocaleString()} in ride value ·
-              negotiable
-            </p>
-            <p className="mt-2 text-[12px] leading-snug text-ink-2">{proposal.keyAsk}</p>
+            <Bullets
+              items={[
+                `≈ ${usd(proposal.offer && !reviewing ? schemeCost(proposal.offer.scheme) : cost)} expected cost`,
+                discountById((proposal.offer && !reviewing ? proposal.offer.scheme : terms.scheme).discountId)
+                  .label,
+                ...splitList(proposal.keyAsk),
+              ]}
+            />
           </div>
           <div className="rounded-xl border border-brand-line bg-brand-soft p-3.5">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-brand-dark">
+            <p className="flex items-center gap-1.5 text-[11px] font-medium text-brand-dark">
               <Icon name="handshake" size={13} />
               Grab gets back
             </p>
-            <p className="tnum mt-1 text-xl font-bold text-ink">
+            <p className="tnum mt-1 text-xl font-medium text-ink">
               {proposal.audienceSize.toLocaleString()} guests
             </p>
-            <p className="mt-0.5 text-[11.5px] text-ink-2">
-              {proposal.audienceType ||
-                PARTNER_KINDS[proposal.partnerKind].label.toLowerCase()}
-              {proposal.boothSpot && ` · booth at ${proposal.boothSpot.toLowerCase()}`}
-            </p>
-            <p className="mt-2 text-[12px] leading-snug text-ink-2">
-              {proposal.inReturn || "Nothing offered yet"}
-            </p>
+            <Bullets
+              items={[
+                ...splitList(proposal.audienceType || PARTNER_KINDS[proposal.partnerKind].label),
+                ...(proposal.boothSpot ? [`Booth at ${proposal.boothSpot.toLowerCase()}`] : []),
+                ...(splitList(proposal.inReturn).length ? splitList(proposal.inReturn) : ["Nothing offered yet"]),
+              ]}
+            />
           </div>
         </div>
 
@@ -249,19 +196,15 @@ export default function ProposalDetail({
           )}
         >
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted-soft text-ink-3">
-            <Icon name="clipboard" size={17} />
+            <Icon name="file" size={17} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-semibold text-ink">
-              {proposal.attachment.name}
-            </p>
-            <p className="mt-0.5 text-[11.5px]">
+            <p className="truncate text-[13px] font-medium text-ink">{proposal.attachment.name}</p>
+            <p className="mt-0.5 text-[12px]">
               {proposal.deckReadAt ? (
-                <span className="text-brand-dark">
-                  Opened {readWhen(proposal.deckReadAt)}
-                </span>
+                <span className="text-brand-dark">Opened {readWhen(proposal.deckReadAt)}</span>
               ) : (
-                <span className="font-semibold text-warn">Nobody has opened it</span>
+                <span className="font-medium text-warn">Nobody has opened it</span>
               )}
             </p>
           </div>
@@ -271,9 +214,9 @@ export default function ProposalDetail({
               target="_blank"
               rel="noreferrer"
               onClick={() => dispatch({ type: "markDeckRead", id: proposal.id })}
-              className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-semibold text-white transition-colors hover:bg-brand-dark"
+              className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-medium text-white transition-colors hover:bg-brand-dark"
             >
-              <Icon name="arrow-right" size={15} />
+              <Icon name="external" size={15} />
               Open deck
             </a>
           ) : (
@@ -289,161 +232,138 @@ export default function ProposalDetail({
           )}
         </Card>
 
-        {/* Tier three: folded away until the reviewer wants to argue with
-            the headline, negotiate, or read the thread. */}
-        {total !== null && (
-          <Collapsible
-            title="Why this score"
-            hint={`${total} of 100`}
-            icon="chart"
-          >
-            <ul className="space-y-1.5">
-              {insights.map((it) => (
-                <li
-                  key={it.text}
-                  className="flex items-start gap-1.5 text-[12.5px] text-ink-2"
-                >
-                  <Icon
-                    name={it.kind === "strength" ? "check" : "x"}
-                    size={13}
-                    className={cn(
-                      "mt-0.5 shrink-0",
-                      it.kind === "strength" ? "text-brand" : "text-danger"
-                    )}
-                  />
-                  {it.text}
-                </li>
-              ))}
-            </ul>
-            <div className="mt-3 space-y-2.5 border-t border-line pt-3">
-              {WEIGHT_KEYS.map((key) => (
-                <div key={key}>
-                  <div className="mb-1 flex items-baseline justify-between text-[12px]">
-                    <span className="text-ink-2">
-                      {SCORE_LABELS[key]}
-                      <span className="ml-1.5 text-[11px] text-ink-4">
-                        {Math.round(scoring.weights[key] * 100)}% weight
-                      </span>
-                    </span>
-                    <span className="tnum font-semibold text-ink">
-                      {proposal.scores![key]}
-                    </span>
-                  </div>
-                  <Meter value={proposal.scores![key]} />
-                </div>
-              ))}
-            </div>
-          </Collapsible>
-        )}
-
-        {/* Approving is only half the job: nothing reaches a guest until
-            the team issues the codes. */}
-        {proposal.status === "approved" && !proposal.promo && (
-          <button
-            onClick={onOpenPromos}
-            className="flex w-full items-center gap-3 rounded-card border border-warn/40 bg-warn-soft/40 p-3.5 text-left transition-colors hover:border-warn/70"
-          >
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-warn-soft text-warn">
-              <Icon name="ticket" size={17} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-semibold text-ink">
-                Promo codes not issued yet
-              </span>
-              <span className="block text-[11.5px] text-ink-3">
-                Set the code, discount and volume in Promos
-              </span>
-            </span>
-            <Icon name="arrow-right" size={17} className="shrink-0 text-ink-4" />
-          </button>
-        )}
-
-        {proposal.promo && (
-          <Collapsible
-            title="Promo performance"
-            hint={`${proposal.promo.redeemed} of ${proposal.promo.quantity} used`}
-            icon="ticket"
-          >
-            <div className="flex items-baseline gap-2">
-              <p className="tnum text-2xl font-bold text-brand-dark">
-                {proposal.promo.redeemed}
-              </p>
-              <p className="text-[12.5px] text-ink-3">
-                of {proposal.promo.quantity} codes redeemed · code{" "}
-                <span className="font-semibold text-ink">{proposal.promo.code}</span>
-              </p>
-            </div>
-            <Meter
-              className="mt-2.5"
-              value={(proposal.promo.redeemed / proposal.promo.quantity) * 100}
+        {/* Is it fair, and can we trust them — the AI's work, after the facts. */}
+        {reading ? (
+          <ReadingCard />
+        ) : (
+          <>
+            <OfferCard
+              scheme={proposal.offer && !reviewing ? proposal.offer.scheme : terms.scheme}
+              status={
+                reviewing
+                  ? { label: calcTerms ? "Draft · edited" : "Draft", tone: "muted" }
+                  : proposal.offer
+                    ? { label: `Sent ${formatShort(proposal.offer.sentAt)}`, tone: "brand" }
+                    : { label: "Not sent", tone: "muted" }
+              }
+              basedOn={rec.useRate.basedOn.length}
+              action={proposal.offer && !reviewing ? "View offer" : "Build offer"}
+              onOpen={onOpenCalculator}
             />
-          </Collapsible>
+          </>
         )}
 
-        <Collapsible
-          title="Conversation"
-          hint={thread.length ? `${thread.length}` : "none yet"}
-          icon="chat"
-        >
-          <button
-            onClick={onOpenChat}
-            className="flex w-full items-center gap-3 text-left"
-          >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-brand-dark">
-              <Icon name="chat" size={19} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-semibold text-ink">
-                {thread.length ? "Open in Messages" : "Message the organizer"}
-              </span>
-              <span className="block truncate text-[11.5px] text-ink-3">
-                {last
-                  ? `${last.from === "staff" ? "You: " : ""}${last.text}`
-                  : `Start a thread with ${proposal.contactEmail}`}
-              </span>
-            </span>
-            <Icon name="arrow-right" size={17} className="shrink-0 text-ink-4" />
-          </button>
-        </Collapsible>
-
-        <p className="tnum pt-1 text-center text-[11px] text-ink-4">
-          {proposalRef(proposal.id)}
-        </p>
+        {/* The reply, while in review. */}
+        {!reading && reviewing && (
+          <>
+            <DraftCard
+              text={draft}
+              onChange={(text) => setCustom({ text, terms: JSON.stringify(terms) })}
+              onRegenerate={regenerate}
+              drafting={drafting}
+              stale={stale}
+            />
+          </>
+        )}
       </div>
 
-      {/* The decision stays put, however far the body is scrolled. */}
-      <div className="flex shrink-0 gap-2 border-t border-line bg-surface p-3">
-        <Button
-          className="flex-1"
-          disabled={isScoring}
-          icon="check"
-          onClick={() => decide("approved")}
-        >
-          Approve
-        </Button>
-        <Button
-          className="flex-1"
-          variant="secondary"
-          disabled={isScoring}
-          icon="chat"
-          onClick={() => {
-            dispatch({ type: "setStatus", id: proposal.id, status: "negotiating" });
-            onOpenChat();
-          }}
-        >
-          Negotiate
-        </Button>
-        <Button
-          className="flex-1 bg-amber-900"
-          variant="danger"
-          disabled={isScoring}
-          icon="x"
-          onClick={() => decide("rejected")}
-        >
-          Decline
-        </Button>
+      {/* f: the decision stays put, however far the body is scrolled. */}
+      <div className="shrink-0 border-t border-line bg-surface p-3">
+        {reviewing ? (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              className="min-w-[180px] flex-[2]"
+              icon="send"
+              disabled={reading || drafting || !draft.trim() || terms.scheme.codes < 1}
+              onClick={sendOffer}
+            >
+              Send
+            </Button>
+            <Button
+              className="flex-1"
+              variant="secondary"
+              icon="chat"
+              onClick={onOpenChat}
+            >
+              Chat
+            </Button>
+            <Button className="flex-1" variant="danger" icon="x" disabled={reading} onClick={decline}>
+              Decline
+            </Button>
+          </div>
+        ) : (
+          <StageFooter proposal={proposal} onOpenChat={onOpenChat} onOpenSection={onOpenSection} />
+        )}
       </div>
     </div>
+  );
+}
+
+/** After the offer: where the proposal is and the one way forward. */
+function StageFooter({
+  proposal: p,
+  onOpenChat,
+  onOpenSection,
+}: {
+  proposal: Proposal;
+  onOpenChat: () => void;
+  onOpenSection: (section: StaffSection) => void;
+}) {
+  const view = (() => {
+    switch (p.status) {
+      case "offer_sent":
+        return {
+          text: `Offer sent ${p.offer ? formatDay(p.offer.sentAt) : ""} — waiting for the organizer to accept or propose changes.`,
+          button: { label: "Message organizer", icon: "chat" as const, go: onOpenChat },
+        };
+      case "offer_accepted":
+      case "pending_approval":
+        return {
+          text: "The organizer accepted. It now needs internal approval — the organizer sees “Grab is finalising”.",
+          button: { label: "Open Approvals", icon: "shield" as const, go: () => onOpenSection("approvals") },
+        };
+      case "approved":
+      case "agreement_sent":
+        return {
+          text:
+            p.status === "approved"
+              ? "Approved internally. The agreement draft is ready to review."
+              : "Agreement sent — waiting for the organizer to sign.",
+          button: { label: "Open agreement", icon: "file" as const, go: () => onOpenSection("agreements") },
+        };
+      case "signed":
+        return {
+          text: `Signed${p.agreement?.signedAt ? ` ${formatDay(p.agreement.signedAt)}` : ""}${
+            p.agreement?.signedBy ? ` by ${p.agreement.signedBy}` : ""
+          }.`,
+          button: { label: "Open agreement", icon: "file" as const, go: () => onOpenSection("agreements") },
+        };
+      default: {
+        const at = reachedAt(p, "declined");
+        return {
+          text: `Declined${at ? ` ${formatDay(at)}` : ""}.`,
+          button: { label: "Message organizer", icon: "chat" as const, go: onOpenChat },
+        };
+      }
+    }
+  })();
+
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <p className="min-w-0 flex-1 text-[13px] text-ink-2">{view.text}</p>
+      <Button size="sm" variant="secondary" icon={view.button.icon} onClick={view.button.go}>
+        {view.button.label}
+      </Button>
+    </div>
+  );
+}
+
+function Fact({ icon, children }: { icon: "calendar" | "location" | "users" | "chat"; children: React.ReactNode }) {
+  return (
+    <p className="flex min-w-0 items-center gap-2">
+      <Icon name={icon} size={16} className="shrink-0 text-ink-4" />
+      <span className="truncate">{children}</span>
+    </p>
   );
 }
 
@@ -451,5 +371,90 @@ function readWhen(time: number): string {
   const mins = Math.round((Date.now() - time) / 60000);
   if (mins < 1) return "just now";
   if (mins < 60) return `${mins}m ago`;
-  return `${Math.round(mins / 60)}h ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.round(hours / 24)}d ago`;
+}
+
+/** The offer in one card: the scheme, what it should cost, and the way in to change it. */
+function OfferCard({
+  scheme,
+  status,
+  basedOn,
+  action,
+  onOpen,
+}: {
+  scheme: PromoScheme;
+  status: { label: string; tone: "brand" | "muted" };
+  basedOn: number;
+  /** "Build offer" before it is sent, "View offer" after. */
+  action: string;
+  onOpen: () => void;
+}) {
+  const tiles = [
+    { label: "Expected use", value: `~${Math.round(scheme.useRate * 100)}%` },
+    { label: "Expected cost", value: `≈ ${usd(schemeCost(scheme))}` },
+    { label: "Based on", value: basedOn ? `${basedOn} event${basedOn === 1 ? "" : "s"}` : "—" },
+  ];
+  return (
+    <Card className="p-4">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] text-ink-3">Offer</p>
+          <p className="tnum mt-0.5 text-[17px] font-semibold text-ink">
+            {scheme.codes.toLocaleString()} codes · {discountById(scheme.discountId).label}
+          </p>
+        </div>
+        <span
+          className={cn(
+            "shrink-0 rounded-md px-2 py-1 text-[12px] font-medium",
+            status.tone === "brand" ? "bg-brand-soft text-brand-dark" : "bg-muted-soft text-ink-3"
+          )}
+        >
+          {status.label}
+        </span>
+      </div>
+
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {tiles.map((t) => (
+          <div key={t.label} className="min-w-0 rounded-xl bg-canvas p-3">
+            <p className="truncate text-[12px] text-ink-3">{t.label}</p>
+            <p className="tnum mt-0.5 truncate text-lg font-semibold text-ink">{t.value}</p>
+          </div>
+        ))}
+      </div>
+
+      <Button variant="secondary" icon="calculator" block className="mt-3" onClick={onOpen}>
+        {action}
+      </Button>
+    </Card>
+  );
+}
+
+/** "22 Nov" — the year only when it is not this one. */
+function formatShort(time: number): string {
+  const d = new Date(time);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+/** "a, b, c" as separate items, blanks dropped. */
+const splitList = (text?: string) =>
+  (text ?? "")
+    .split(/,|\n|—/)
+    .map((s) => s.replace(/^[\s•\-*]+/, "").trim())
+    .filter(Boolean);
+
+/** The trade cards' details, one point per line. */
+function Bullets({ items }: { items: string[] }) {
+  return (
+    <ul className="mt-1.5 space-y-0.5 text-[12px] leading-snug text-ink-2">
+      {items.map((item, i) => (
+        <li key={i} className="flex gap-1.5">
+          <span aria-hidden className="text-ink-4">•</span>
+          <span className="min-w-0">{item.charAt(0).toUpperCase() + item.slice(1)}</span>
+        </li>
+      ))}
+    </ul>
+  );
 }

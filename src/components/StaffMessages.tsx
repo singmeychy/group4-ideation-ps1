@@ -1,3 +1,4 @@
+import { useState } from "react";
 import ChatThread from "./ChatThread";
 import Icon from "./Icon";
 import { Avatar, Badge, Card, SectionTitle } from "./ui";
@@ -6,6 +7,7 @@ import { GENERAL_THREAD, useThreads } from "../lib/threads";
 import { counterAsks, organizerName } from "../lib/partner";
 import { useProposals } from "../context/proposalStore";
 import type { Proposal } from "../types/proposal";
+import { inReview } from "../lib/status";
 
 const when = (t: number) => {
   const d = new Date(t);
@@ -22,7 +24,17 @@ interface Props {
 
 export default function StaffMessages({ threadId, onSelect }: Props) {
   const threads = useThreads();
-  const { proposals } = useProposals();
+  const { proposals, messages } = useProposals();
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  // Matches the event, the organizer's email, or anything said in the thread.
+  const shown = q
+    ? threads.filter(
+        (t) =>
+          `${t.title} ${t.subtitle}`.toLowerCase().includes(q) ||
+          messages.some((m) => m.proposalId === t.id && m.text.toLowerCase().includes(q))
+      )
+    : threads;
   const selected = threads.find((t) => t.id === threadId) ?? null;
   // The general inbox has no proposal behind it, so it has nothing to ask for.
   const proposal = proposals.find((p) => p.id === threadId) ?? null;
@@ -30,19 +42,31 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-xl font-bold text-ink">Messages</h2>
-        <p className="mt-0.5 text-[13px] text-ink-3">
-          Conversations with organizers, and the general inbox for people who
-          haven't applied yet.
-        </p>
+        <h2 className="text-xl font-medium text-ink">Messages</h2>
       </div>
 
       <div className="grid min-w-0 gap-5 xl:grid-cols-[320px_minmax(0,1fr)]">
         {/* Conversation list */}
         <div className={cn("min-w-0", threadId && "hidden xl:block")}>
-          <SectionTitle hint={`${threads.length} threads`}>Inbox</SectionTitle>
+          <SectionTitle>Inbox</SectionTitle>
+          <label className="relative mb-3 block">
+            <Icon
+              name="search"
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-4"
+            />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search messages"
+              className="w-full rounded-xl border border-line bg-surface py-2 pl-9 pr-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-brand"
+            />
+          </label>
           <Card className="divide-y divide-line overflow-hidden">
-            {threads.map((t) => {
+            {shown.length === 0 && (
+              <p className="p-6 text-center text-[13px] text-ink-3">No messages match</p>
+            )}
+            {shown.map((t) => {
               const active = t.id === threadId;
               const general = t.id === GENERAL_THREAD;
               return (
@@ -67,16 +91,16 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
 
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
-                      <span className="truncate text-[13px] font-semibold text-ink">
+                      <span className="truncate text-[13px] font-medium text-ink">
                         {t.title}
                       </span>
                       {t.last && (
-                        <span className="tnum shrink-0 text-[10.5px] text-ink-4">
+                        <span className="tnum shrink-0 text-[11px] text-ink-4">
                           {when(t.last.time)}
                         </span>
                       )}
                     </span>
-                    <span className="mt-0.5 block truncate text-[11.5px] text-ink-3">
+                    <span className="mt-0.5 block truncate text-[12px] text-ink-3">
                       {t.last
                         ? `${t.last.from === "staff" ? "You: " : ""}${t.last.text}`
                         : "No messages yet"}
@@ -93,7 +117,7 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
           {threadId && (
             <button
               onClick={() => onSelect(null)}
-              className="mb-3 flex items-center gap-1 text-[13px] font-semibold text-brand-dark xl:hidden"
+              className="mb-3 flex items-center gap-1 text-[13px] font-medium text-brand-dark xl:hidden"
             >
               <Icon name="arrow-left" size={15} />
               Back to inbox
@@ -113,10 +137,10 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
                   <Avatar name={organizerName(selected.subtitle)} />
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[14px] font-bold text-ink">
+                  <p className="truncate text-[14px] font-medium text-ink">
                     {selected.title}
                   </p>
-                  <p className="truncate text-[11.5px] text-ink-3">
+                  <p className="truncate text-[12px] text-ink-3">
                     {selected.subtitle}
                   </p>
                 </div>
@@ -138,11 +162,8 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
               <span className="grid h-12 w-12 place-items-center rounded-full bg-muted-soft text-ink-4">
                 <Icon name="chat" size={22} />
               </span>
-              <p className="mt-3 text-sm font-semibold text-ink-2">
+              <p className="mt-3 text-sm font-medium text-ink-2">
                 Pick a conversation
-              </p>
-              <p className="mt-1 max-w-xs text-[12px] text-ink-4">
-                Every proposal has its own thread with the organizer.
               </p>
             </Card>
           )}
@@ -163,19 +184,18 @@ function CounterAskBar({ proposal }: { proposal: Proposal }) {
   const { dispatch } = useProposals();
   const asks = counterAsks(proposal);
 
-  if (proposal.status === "rejected" || asks.length === 0) return null;
+  // Asks shape the offer, so they only help while one is being put together.
+  if (!inReview(proposal.status) || asks.length === 0) return null;
 
-  /** Sends the line and moves the proposal into negotiation in one tap. */
+  /** Sends the line, and opens the review if nobody had yet. */
   function send(text: string) {
     dispatch({ type: "sendMessage", proposalId: proposal.id, from: "staff", text });
-    if (proposal.status === "new") {
-      dispatch({ type: "setStatus", id: proposal.id, status: "negotiating" });
-    }
+    dispatch({ type: "startReview", id: proposal.id });
   }
 
   return (
     <div className="flex items-center gap-2">
-      <span className="shrink-0 text-[10.5px] font-semibold uppercase tracking-wide text-ink-4">
+      <span className="shrink-0 text-[11px] font-medium text-ink-4">
         Ask for
       </span>
       <div className="no-scrollbar flex gap-1.5 overflow-x-auto [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)]">

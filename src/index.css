@@ -25,7 +25,7 @@
   --color-info: #1d6fd1;
   --color-info-soft: #eaf2fd;
   --color-info-line: #c3dbf7;
-  /* A recommendation to decline must never read as a green light. */
+  /* Danger is for destructive actions only — never a verdict on a proposal. */
   --color-danger: #b43b3b;
   --color-danger-soft: #fdeeee;
   --color-danger-line: #f0c4c4;
@@ -36,8 +36,8 @@
 
   --radius-card: 16px;
 
-  --shadow-soft: 0 1px 2px rgb(13 27 20 / 0.04),
-    0 8px 24px -12px rgb(13 27 20 / 0.12);
+  /* Light theme: depth is a hairline plus the smallest neutral shadow. */
+  --shadow-soft: 0 1px 2px rgb(13 27 20 / 0.05);
   --shadow-float: 0 2px 4px rgb(13 27 20 / 0.06),
     0 24px 48px -20px rgb(13 27 20 / 0.22);
 }

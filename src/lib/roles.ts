@@ -9,14 +9,6 @@ export interface RoleView {
 }
 
 export const roleViews: RoleView[] = [
-  {
-    id: "organizer",
-    label: "Organizer",
-    icon: "clipboard",
-  },
-  {
-    id: "staff",
-    label: "Grab team",
-    icon: "chart",
-  },
+  { id: "organizer", label: "Organizer", icon: "clipboard" },
+  { id: "staff", label: "Grab team", icon: "chart" },
 ];

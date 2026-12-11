@@ -9,7 +9,6 @@ import Icon, { type IconName } from "./Icon";
 import { Badge, Card, Meter, SectionTitle } from "./ui";
 import type { StaffSection } from "./StaffNav";
 import { cn } from "../lib/cn";
-import { BudgetSummary } from "./StaffBudget";
 
 interface Props {
   onOpenProposal: (id: string) => void;
@@ -117,11 +116,6 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
           );
         })}
       </div>
-
-      <section>
-        <SectionTitle>Budget this month</SectionTitle>
-        <BudgetSummary />
-      </section>
 
       <div className="grid min-w-0 gap-5 lg:grid-cols-2">
         <section>

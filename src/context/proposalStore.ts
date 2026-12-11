@@ -2,6 +2,7 @@ import { createContext, useContext, type Dispatch } from "react";
 import type {
   Agreement,
   AgreementSection,
+  Attachment,
   OfferTerms,
   Proposal,
   ProposalStatus,
@@ -67,6 +68,7 @@ type Action =
   | { type: "sendBack"; id: string; note: string }
   | { type: "editAgreement"; id: string; sections: AgreementSection[] }
   | { type: "markAgreementReviewed"; id: string }
+  | { type: "attachAgreement"; id: string; file: Attachment }
   | { type: "sendAgreement"; id: string }
   | { type: "signAgreement"; id: string; name: string }
   | { type: "saveResults"; id: string; results: Omit<Results, "enteredAt"> }
@@ -217,6 +219,13 @@ export function reducer(state: State, action: Action): State {
         p.agreement && !p.agreement.sentAt
           ? // An edit after review needs another read before it can go out.
             { ...p, agreement: { ...p.agreement, sections: action.sections, reviewedAt: undefined } }
+          : p
+      );
+
+    case "attachAgreement":
+      return update(state, action.id, (p) =>
+        p.agreement && !p.agreement.sentAt
+          ? { ...p, agreement: { ...p.agreement, file: action.file, reviewedAt: Date.now() } }
           : p
       );
 

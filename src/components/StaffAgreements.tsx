@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { dealFromResults, useProposals } from "../context/proposalStore";
-import type { AgreementSection, Proposal } from "../types/proposal";
+import type { Proposal } from "../types/proposal";
 import { staffStatus } from "../lib/status";
 import { eventOver, formatDay } from "../lib/dates";
 import { dealUseRate } from "../data/pastDeals";
-import AgreementView, { SignedBadge } from "./AgreementView";
+import { SignedBadge } from "./AgreementView";
 import Icon from "./Icon";
 import { Badge, Button, Card, EmptyState, FieldLabel, SectionTitle } from "./ui";
 import { inputClass } from "../lib/styles";
@@ -96,13 +96,7 @@ function AgreementPanel({ proposal: p, onBack }: { proposal: Proposal; onBack: (
   const { dispatch } = useProposals();
   const agreement = p.agreement!;
   const editable = p.status === "approved";
-
-  function edit(id: string, body: string) {
-    const sections: AgreementSection[] = agreement.sections.map((s) =>
-      s.id === id ? { ...s, body } : s
-    );
-    dispatch({ type: "editAgreement", id: p.id, sections });
-  }
+  const file = agreement.file;
 
   return (
     <div className="space-y-3">
@@ -118,56 +112,75 @@ function AgreementPanel({ proposal: p, onBack }: { proposal: Proposal; onBack: (
       </div>
 
       {editable ? (
-        <>
-          <Card className="divide-y divide-line">
-            {agreement.sections.map((s) => (
-              <div key={s.id} className="p-3.5">
-                <p className="mb-1.5 text-[13px] font-medium text-ink">{s.title}</p>
-                <textarea
-                  value={s.body}
-                  onChange={(e) => edit(s.id, e.target.value)}
-                  rows={Math.min(10, Math.max(2, s.body.split("\n").length + 1))}
-                  className={cn(inputClass, "resize-y text-[13px] leading-relaxed")}
-                />
-              </div>
-            ))}
-          </Card>
-
-          <Card className="sticky bottom-0 flex flex-wrap items-center gap-3 p-3.5">
-            <p className="min-w-0 flex-1 text-[12px] text-ink-3">
-              {agreement.reviewedAt
-                ? `Reviewed ${formatDay(agreement.reviewedAt)}`
-                : "Not reviewed yet"}
-            </p>
-            <Button
-              size="sm"
-              variant="secondary"
-              icon="check"
-              disabled={!!agreement.reviewedAt}
-              onClick={() => dispatch({ type: "markAgreementReviewed", id: p.id })}
-            >
-              {agreement.reviewedAt ? "Reviewed" : "Mark reviewed"}
-            </Button>
+        <Card className="p-5">
+          <label
+            className={cn(
+              "flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
+              file ? "border-brand-line bg-brand-soft" : "border-line hover:border-brand-line hover:bg-brand-soft/40"
+            )}
+          >
+            <span className="grid h-12 w-12 place-items-center rounded-full bg-surface text-brand shadow-soft">
+              <Icon name={file ? "check-circle" : "upload"} size={22} />
+            </span>
+            <span className="text-[14px] font-medium text-ink">
+              {file ? file.name : "Upload the agreement PDF"}
+            </span>
+            <span className="mt-1 inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white">
+              {file ? "Change file" : "Browse"}
+            </span>
+            <input
+              type="file"
+              accept=".pdf"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f)
+                  dispatch({
+                    type: "attachAgreement",
+                    id: p.id,
+                    file: { name: f.name, size: f.size, url: URL.createObjectURL(f) },
+                  });
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <div className="mt-4 flex justify-end">
             <Button
               size="sm"
               icon="send"
-              disabled={!agreement.reviewedAt}
+              disabled={!file}
               onClick={() => dispatch({ type: "sendAgreement", id: p.id })}
             >
               Send to organizer
             </Button>
-          </Card>
-        </>
+          </div>
+        </Card>
       ) : (
         <>
-          {p.status === "agreement_sent" && (
-            <p className="flex items-center gap-1.5 rounded-card border border-line bg-surface px-3.5 py-2.5 text-[13px] text-ink-2">
-              <Icon name="clock" size={14} className="shrink-0 text-ink-4" />
-              Sent {agreement.sentAt ? formatDay(agreement.sentAt) : ""} — waiting for the organizer
-              to sign in the portal.
-            </p>
-          )}
-          <AgreementView proposal={p} agreement={agreement} />
+          <Card className="flex flex-wrap items-center gap-3 p-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted-soft text-ink-3">
+              <Icon name="file" size={17} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-medium text-ink">
+                {file?.name ?? `${p.eventName} agreement.pdf`}
+              </p>
+              <div className="mt-1">
+                <SignedBadge agreement={agreement} />
+              </div>
+            </div>
+            {file?.url && (
+              <a
+                href={file.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-medium text-white transition-colors hover:bg-brand-dark"
+              >
+                <Icon name="external" size={15} />
+                Open
+              </a>
+            )}
+          </Card>
           {p.status === "signed" && <ResultsCard proposal={p} />}
         </>
       )}

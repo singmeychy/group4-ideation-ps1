@@ -65,7 +65,7 @@ export default function StaffPage() {
       />
 
       <main className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1600px] px-4 py-4 sm:px-6">
+        <div className="@container mx-auto max-w-[1600px] px-4 py-4 sm:px-6">
           {section === "overview" && (
             <StaffOverview onOpenProposal={openProposal} onOpenSection={setSection} />
           )}

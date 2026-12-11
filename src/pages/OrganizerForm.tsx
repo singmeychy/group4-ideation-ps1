@@ -206,13 +206,10 @@ export default function OrganizerForm({ onSubmitted }: Props) {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-medium text-ink">New proposal</h2>
-          <p className="mt-0.5 text-[13px] text-ink-3">{STEPS[step]}</p>
-        </div>
-        <span className="tnum rounded-full bg-muted-soft px-2.5 py-1 text-[12px] font-medium text-ink-3">
+    <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[14px] font-medium text-ink">{STEPS[step]}</p>
+        <span className="tnum shrink-0 rounded-full bg-muted-soft px-2.5 py-1 text-[12px] font-medium text-ink-3">
           Step {step + 1} of {STEPS.length}
         </span>
       </div>
@@ -425,7 +422,8 @@ export default function OrganizerForm({ onSubmitted }: Props) {
         </StepCard>
       )}
 
-      <div className="flex gap-2">
+      {/* The step's action stays reachable: these steps are longer than a phone. */}
+      <div className="sticky bottom-0 mt-auto flex gap-2 border-t border-line bg-canvas/95 py-3 backdrop-blur">
         {step > 0 && (
           <Button variant="secondary" size="lg" icon="arrow-left" onClick={() => setStep(step - 1)}>
             Back

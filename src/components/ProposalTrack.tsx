@@ -40,20 +40,16 @@ export default function ProposalTrack({ onOpenProposal, onNew }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-medium text-ink">My proposals</h2>
-        </div>
-        <Button size="sm" icon="clipboard" onClick={onNew}>
-          New proposal
-        </Button>
-      </div>
-
       {mine.length === 0 ? (
         <Card>
           <EmptyState icon="clipboard" title="No proposals yet">
             Submit one and you can follow every stage here — review, offer, agreement.
           </EmptyState>
+          <div className="px-6 pb-8">
+            <Button block icon="clipboard" onClick={onNew}>
+              Start a proposal
+            </Button>
+          </div>
         </Card>
       ) : (
         <>
@@ -66,7 +62,7 @@ export default function ProposalTrack({ onOpenProposal, onNew }: Props) {
                   key={f.id}
                   onClick={() => setFilter(f.id)}
                   className={cn(
-                    "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors",
+                    "flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1.5 text-[12.5px] font-medium transition-colors",
                     active
                       ? "border-brand bg-brand text-white"
                       : "border-line bg-surface text-ink-2 hover:border-ink-4"
@@ -84,7 +80,7 @@ export default function ProposalTrack({ onOpenProposal, onNew }: Props) {
           {shown.length === 0 ? (
             <p className="py-10 text-center text-[13px] text-ink-4">Nothing in this list.</p>
           ) : (
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid gap-3 @lg:grid-cols-2">
               {shown.map((p) => (
                 <ApplicationCard key={p.id} proposal={p} onOpen={() => onOpenProposal(p.id)} />
               ))}
@@ -105,7 +101,7 @@ function ApplicationCard({ proposal: p, onOpen }: { proposal: Proposal; onOpen: 
       onClick={onOpen}
       aria-label={`Open ${p.eventName}`}
       className={cn(
-        "w-full rounded-card border bg-surface p-4 text-left shadow-soft transition-colors",
+        "w-full min-w-0 rounded-card border bg-surface p-4 text-left shadow-soft transition-colors",
         progress.action ? "border-warn-line hover:border-warn" : "border-line hover:border-brand-line"
       )}
     >
@@ -114,10 +110,10 @@ function ApplicationCard({ proposal: p, onOpen }: { proposal: Proposal; onOpen: 
         <Badge tone={s.tone}>{s.label}</Badge>
       </div>
       <p className="mt-1 flex items-center gap-1.5 text-[12px] text-ink-3">
-        <Icon name="calendar" size={12} />
-        {formatDates(p.date, p.endDate)}
+        <Icon name="calendar" size={12} className="shrink-0" />
+        <span className="whitespace-nowrap">{formatDates(p.date, p.endDate)}</span>
         <span className="text-ink-4">·</span>
-        <span className="truncate">{p.location}</span>
+        <span className="min-w-0 truncate">{p.location}</span>
       </p>
 
       <Timeline progress={progress} />
@@ -144,33 +140,45 @@ export function Timeline({ progress }: { progress: StageProgress }) {
   const done = (i: number) => i < progress.reached;
 
   return (
-    <div className="mt-3 grid grid-cols-6">
-      {ORGANIZER_STAGES.map((stage, i) => (
-        <div key={stage} className="flex flex-col items-center gap-1.5">
-          {/* Fixed height: the current dot is bigger, and without this its
-              row would sit a pixel lower and dent the line. */}
-          <div className="flex h-2.5 w-full items-center">
-            <Rail on={done(i)} closed={progress.closed} hidden={i === 0} />
-            <span
+    // Sized against the card it sits in, not the screen: the same card is
+    // narrower inside the phone frame than on a 390px phone.
+    <div className="@container mt-3">
+      <div className="grid grid-cols-6">
+        {ORGANIZER_STAGES.map((stage, i) => (
+          <div key={stage} className="flex min-w-0 flex-col items-center gap-1.5">
+            {/* Fixed height: the current dot is bigger, and without this its
+                row would sit a pixel lower and dent the line. */}
+            <div className="flex h-2.5 w-full items-center">
+              <Rail on={done(i)} closed={progress.closed} hidden={i === 0} />
+              <span
+                className={cn(
+                  "shrink-0 rounded-full transition-colors",
+                  i === current ? "h-2.5 w-2.5" : "h-2 w-2",
+                  done(i) ? (progress.closed ? "bg-ink-4" : "bg-brand") : "bg-muted-soft",
+                  i === current && !progress.closed && "ring-4 ring-brand-soft"
+                )}
+              />
+              <Rail on={done(i + 1)} closed={progress.closed} hidden={i === ORGANIZER_STAGES.length - 1} />
+            </div>
+            {/* Six labels need about 330px. Below that they would collide,
+                so the narrow layout names the current stage instead. */}
+            <p
               className={cn(
-                "shrink-0 rounded-full transition-colors",
-                i === current ? "h-2.5 w-2.5" : "h-2 w-2",
-                done(i) ? (progress.closed ? "bg-ink-4" : "bg-brand") : "bg-muted-soft",
-                i === current && !progress.closed && "ring-4 ring-brand-soft"
+                "hidden px-0.5 text-center text-[10px] leading-tight tracking-tight @min-[19rem]:block @min-[25rem]:text-[11px] @min-[25rem]:tracking-normal",
+                i === current ? "font-medium text-ink-2" : done(i) ? "text-ink-3" : "text-ink-4"
               )}
-            />
-            <Rail on={done(i + 1)} closed={progress.closed} hidden={i === ORGANIZER_STAGES.length - 1} />
+            >
+              {stage}
+            </p>
           </div>
-          <p
-            className={cn(
-              "text-center text-[11px] leading-tight",
-              i === current ? "font-medium text-ink-2" : done(i) ? "text-ink-3" : "text-ink-4"
-            )}
-          >
-            {stage}
-          </p>
-        </div>
-      ))}
+        ))}
+      </div>
+
+      <p className="mt-1.5 text-[11px] leading-tight text-ink-3 @min-[19rem]:hidden">
+        <span className="font-medium text-ink-2">{ORGANIZER_STAGES[current]}</span>
+        {" · "}
+        Step {progress.reached} of {ORGANIZER_STAGES.length}
+      </p>
     </div>
   );
 }

@@ -3,16 +3,23 @@ import { ProposalProvider } from "./context/ProposalContext";
 import RoleSwitcher from "./components/RoleSwitcher";
 import OrganizerPage from "./pages/OrganizerPage";
 import StaffPage from "./pages/StaffPage";
-import type { Role } from "./lib/roles";
+import type { Device, Role } from "./lib/roles";
 import { cn } from "./lib/cn";
 
 export default function App() {
   const [role, setRole] = useState<Role>("organizer");
+  /** Which door the organizer demo comes through: the Grab app, or a browser. */
+  const [device, setDevice] = useState<Device>("phone");
 
   return (
     <ProposalProvider>
       <div className="flex h-dvh flex-col bg-canvas">
-        <RoleSwitcher role={role} onChange={setRole} />
+        <RoleSwitcher
+          role={role}
+          onChange={setRole}
+          device={device}
+          onDeviceChange={setDevice}
+        />
 
         {/*
           Both roles stay mounted and the inactive one is hidden, so
@@ -20,7 +27,7 @@ export default function App() {
         */}
         <main className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
           <RoleView active={role === "organizer"}>
-            <OrganizerPage />
+            <OrganizerPage device={device} />
           </RoleView>
 
           <RoleView active={role === "staff"}>

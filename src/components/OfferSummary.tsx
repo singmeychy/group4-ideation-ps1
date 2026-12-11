@@ -28,7 +28,7 @@ export default function OfferSummary({
   return (
     <div className={cn("space-y-3", className)}>
       {staff && (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 @xl:grid-cols-4">
           <Figure label="Value" value={usd(terms.value)} />
           <Figure label="Expected cost" value={usd(schemeCost(s))} />
           <Figure label="Codes" value={s.codes.toLocaleString()} />
@@ -36,7 +36,7 @@ export default function OfferSummary({
         </div>
       )}
 
-      <div className="grid gap-2.5 md:grid-cols-2">
+      <div className="grid gap-2.5 @lg:grid-cols-2">
         <div className="rounded-xl border border-brand-line bg-brand-soft p-3.5">
           <p className="flex items-center gap-1.5 text-[11px] font-medium text-brand-dark">
             <Icon name="ticket" size={13} />

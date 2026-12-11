@@ -15,7 +15,6 @@ import { cn } from "../lib/cn";
 
 interface Props {
   proposalId: string;
-  onBack: () => void;
   onOpenChat: () => void;
 }
 
@@ -24,7 +23,7 @@ interface Props {
  * is waiting on them — the offer to accept or counter, or the agreement to
  * sign. Grab's internal approval never appears; it reads "Grab is finalising".
  */
-export default function OrganizerProposal({ proposalId, onBack, onOpenChat }: Props) {
+export default function OrganizerProposal({ proposalId, onOpenChat }: Props) {
   const { proposals } = useProposals();
   const p = proposals.find((x) => x.id === proposalId);
   if (!p) return null;
@@ -34,18 +33,10 @@ export default function OrganizerProposal({ proposalId, onBack, onOpenChat }: Pr
 
   return (
     <div className="space-y-5">
-      <button
-        onClick={onBack}
-        className="inline-flex items-center gap-1 text-[13px] font-medium text-ink-3 hover:text-ink"
-      >
-        <Icon name="arrow-left" size={15} />
-        My proposals
-      </button>
-
-      <Card className="p-4 sm:p-5">
+      <Card className="p-4 @md:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-xl font-medium leading-tight text-ink">{p.eventName}</h2>
+            <h2 className="text-[18px] font-semibold leading-tight text-ink">{p.eventName}</h2>
             <p className="mt-1 text-[13px] text-ink-3">
               {formatDates(p.date, p.endDate)} · {p.location} · {proposalRef(p.id)}
             </p>
@@ -177,7 +168,7 @@ function OfferPanel({ proposal: p, onOpenChat }: { proposal: Proposal; onOpenCha
     setChanges((list) => (list.includes(c) ? list.filter((x) => x !== c) : [...list, c]));
 
   return (
-    <Card className="p-4 sm:p-5">
+    <Card className="p-4 @md:p-5">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <span className="grid h-9 w-9 place-items-center rounded-full bg-warn-soft text-warn">
           <Icon name="ticket" size={18} />
@@ -280,7 +271,7 @@ function SignPanel({ proposal: p }: { proposal: Proposal }) {
         Your agreement is ready. Read it, then sign at the bottom.
       </Note>
       <AgreementView proposal={p} agreement={p.agreement} />
-      <Card className="p-4 sm:p-5">
+      <Card className="p-4 @md:p-5">
         <h3 className="text-[14px] font-medium text-ink">Sign the agreement</h3>
         <label className="mt-3 block">
           <span className="text-[12px] font-medium text-ink-2">Your full name</span>

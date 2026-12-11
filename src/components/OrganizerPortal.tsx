@@ -8,31 +8,47 @@ import OrganizerProposal from "./OrganizerProposal";
 import OrganizerChat from "./OrganizerChat";
 import OrganizerForm from "../pages/OrganizerForm";
 import Icon, { type IconName } from "./Icon";
-import { Button } from "./ui";
+import { Avatar, Button } from "./ui";
+import { ME_TONE, ORGANIZER } from "../lib/account";
 import grabLogo from "../assets/grab-logo.svg";
 import { cn } from "../lib/cn";
 
 export type PortalTab = "home" | "new" | "mine" | "messages";
 
-const TABS: { id: PortalTab; label: string; icon: IconName }[] = [
-  { id: "home", label: "Home", icon: "home" },
-  { id: "new", label: "New proposal", icon: "clipboard" },
-  { id: "mine", label: "My proposals", icon: "chart" },
-  { id: "messages", label: "Messages", icon: "chat" },
+/** Where the same portal answers outside the Grab app. */
+const PORTAL_HOST = "eventdesk.com";
+
+const TABS: { id: PortalTab; label: string; title: string; icon: IconName }[] = [
+  { id: "home", label: "Home", title: "Partnership", icon: "home" },
+  { id: "new", label: "New", title: "New proposal", icon: "clipboard" },
+  { id: "mine", label: "Proposals", title: "My proposals", icon: "chart" },
+  { id: "messages", label: "Messages", title: "Messages", icon: "chat" },
 ];
 
+/** How the portal is being used: inside Grab, or in a browser. */
+export type PortalLayout = "app" | "web";
+
+interface PortalProps {
+  /** Only a mini app can leave to Grab; on the web there is nowhere to go. */
+  onBackToApp?: () => void;
+  layout?: PortalLayout;
+}
+
 /**
- * The Grab Event Partner Portal: a third-party web portal, operated by
- * EventDesk, opened from the Grab app but just as reachable on the web. It is
- * a responsive page with a top nav — no app chrome, no codes, no Grab APIs.
+ * The Grab Event Partner Portal. One set of screens, two ways in: as a mini
+ * app it takes over the phone with a Grab header and a tab bar; at
+ * eventdesk.com the same screens sit under a web nav. Nothing below the
+ * chrome knows which one it is.
  */
-export default function OrganizerPortal({ onBackToApp }: { onBackToApp: () => void }) {
+export default function OrganizerPortal({ onBackToApp, layout = "app" }: PortalProps) {
+  const web = layout === "web";
   const { proposals } = useProposals();
   const threads = useOrganizerThreads();
   const [tab, setTab] = useState<PortalTab>("home");
   const [openId, setOpenId] = useState<string | null>(null);
   const [chatId, setChatId] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   /** When each thread was last opened, so Grab's replies stop looking new. */
   const [readAt, setReadAt] = useState<Record<string, number>>({});
 
@@ -44,6 +60,7 @@ export default function OrganizerPortal({ onBackToApp }: { onBackToApp: () => vo
 
   function go(next: PortalTab) {
     setTab(next);
+    setProfileOpen(false);
     setOpenId(null);
     setSubmitted(false);
     if (next === "messages") setChatId(null);
@@ -64,75 +81,154 @@ export default function OrganizerPortal({ onBackToApp }: { onBackToApp: () => vo
 
   const counts: Partial<Record<PortalTab, number>> = { mine: needsAction, messages: unread };
 
-  return (
-    <div className="flex h-full flex-col bg-canvas">
-      {/* Opened from the Grab app — but it is a website, and says so. */}
-      <div className="shrink-0 bg-[#10231a] text-white">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-1.5 text-[12px] sm:px-6">
-          <button
-            onClick={onBackToApp}
-            className="inline-flex items-center gap-1 font-medium text-white/90 hover:text-white"
-          >
-            <Icon name="arrow-left" size={13} />
-            Back to Grab app
-          </button>
-          <span className="ml-auto inline-flex items-center gap-1.5 text-white/75">
-            <Icon name="globe" size={12} />
-            Also available at eventdesk.com
-          </span>
-        </div>
-      </div>
+  /**
+   * The header chevron does what back does in any mini app: one step back,
+   * and only out to Grab when there is nowhere left to go. Without this it
+   * would throw you out of the portal from inside a proposal.
+   */
+  const atRoot = tab === "home";
 
-      <header className="shrink-0 border-b border-line bg-surface">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="flex items-center gap-3 pb-2 pt-3">
-            <img src={grabLogo} alt="Grab" className="h-[18px] w-auto shrink-0" />
+  /**
+   * One title, and the bottom bar decides it: a sub-screen names itself, a
+   * tab otherwise. Saves repeating the same heading inside every screen.
+   */
+  const openThread =
+    tab === "messages" && chatId ? threads.find((t) => t.id === chatId) : undefined;
+  const shownProposal =
+    tab === "mine" && openId ? proposals.find((p) => p.id === openId) : undefined;
+  const title =
+    shownProposal?.eventName ?? openThread?.title ?? TABS.find((t) => t.id === tab)!.title;
+
+  /** An open conversation is the screen: no page padding, no page scroll. */
+  const chatOpen = Boolean(openThread);
+
+  /** A screen opened on top of a tab: a proposal, a conversation, a receipt. */
+  const subOpen = Boolean(openId || (tab === "messages" && chatId) || submitted);
+
+  function goBack() {
+    if (openId) return setOpenId(null);
+    if (tab === "messages" && chatId) return setChatId(null);
+    if (submitted) return setSubmitted(false);
+    if (tab !== "home") return go("home");
+    onBackToApp?.();
+  }
+
+  return (
+    <div className="relative flex h-full flex-col bg-canvas">
+      {web ? (
+        /* On the web the portal says what it is and keeps its nav on top. */
+        <header className="shrink-0 border-b border-line bg-surface">
+          <div className="mx-auto flex max-w-5xl items-center gap-3 px-6 pb-2 pt-3">
+            <img src={grabLogo} alt="Grab" className="h-[19px] w-auto shrink-0" />
             <div className="min-w-0 leading-tight">
-              <p className="truncate text-[14px] font-medium text-ink">Event Partner Portal</p>
-              <p className="truncate text-[11px] text-ink-3">operated by EventDesk</p>
+              <p className="truncate text-[15px] font-semibold text-ink">Partnership</p>
+              <p className="truncate text-[11px] text-ink-3">
+                operated by EventDesk · {PORTAL_HOST}
+              </p>
             </div>
-            <span className="ml-auto hidden items-center gap-2 rounded-full border border-line px-2.5 py-1 text-[12px] text-ink-2 sm:inline-flex">
-              <span className="grid h-5 w-5 place-items-center rounded-full bg-info-soft text-[11px] font-medium text-info">
-                BS
+            <button
+              onClick={() => setProfileOpen(true)}
+              aria-haspopup="dialog"
+              aria-expanded={profileOpen}
+              aria-label={`Account: ${ORGANIZER.name}`}
+              className="ml-auto flex shrink-0 items-center gap-2 rounded-full border border-line py-1 pl-1 pr-3 transition-colors hover:border-ink-4"
+            >
+              <Avatar name={ORGANIZER.name} size={26} tone={ME_TONE} />
+              <span className="hidden text-[12px] font-medium text-ink-2 sm:block">
+                {ORGANIZER.org}
               </span>
-              Brightstage Events
-            </span>
+            </button>
           </div>
 
-          <nav aria-label="Portal" className="no-scrollbar -mb-px flex gap-1 overflow-x-auto">
-            {TABS.map((t) => {
-              const active = t.id === tab;
-              const count = counts[t.id];
-              return (
-                <button
-                  key={t.id}
-                  onClick={() => go(t.id)}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-[13px] font-medium transition-colors",
-                    active
-                      ? "border-brand text-brand-dark"
-                      : "border-transparent text-ink-3 hover:text-ink"
-                  )}
-                >
-                  <Icon name={t.icon} size={15} />
-                  {t.label}
-                  {!!count && (
-                    <span className="tnum grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[11px] font-medium text-white">
-                      {count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+          <nav aria-label="Portal" className="mx-auto max-w-5xl px-6">
+            <div className="no-scrollbar -mb-px flex gap-1 overflow-x-auto">
+              {TABS.map((t) => {
+                const active = t.id === tab;
+                const count = counts[t.id];
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => go(t.id)}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-[13px] font-medium transition-colors",
+                      active
+                        ? "border-brand text-brand-dark"
+                        : "border-transparent text-ink-3 hover:text-ink"
+                    )}
+                  >
+                    <Icon name={t.icon} size={15} />
+                    {/* "Partnership" is the site's name up top, not a tab. */}
+                    {t.id === "home" ? "Home" : t.title}
+                    {!!count && (
+                      <span className="tnum grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[11px] font-semibold text-white">
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </nav>
-        </div>
-      </header>
+        </header>
+      ) : (
+        /*
+          Mini app chrome, kept to what a mini app needs: a way back to Grab,
+          where you are, and who you are. Everything else is a screen.
+        */
+        <header className="shrink-0 border-b border-line bg-surface">
+          <div className="flex h-12 items-center gap-1 px-1.5">
+            <button
+              onClick={goBack}
+              aria-label={atRoot ? "Back to Grab app" : "Back"}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink-2 transition-colors hover:bg-muted-soft"
+            >
+              <Icon name="arrow-left" size={20} />
+            </button>
+            <p className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">
+              {title}
+            </p>
+            {/* Signed in with Grab — the mini app never asks for a login. */}
+            <button
+              onClick={() => setProfileOpen(true)}
+              aria-haspopup="dialog"
+              aria-expanded={profileOpen}
+              aria-label={`Account: ${ORGANIZER.name}`}
+              className="mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors hover:bg-muted-soft"
+            >
+              <Avatar name={ORGANIZER.name} size={28} tone={ME_TONE} />
+            </button>
+          </div>
+        </header>
+      )}
 
-      <main className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
-        <div key={`${tab}-${openId ?? ""}-${submitted}`} className="animate-fade mx-auto max-w-6xl px-4 py-5 sm:px-6">
+      <main className="scroll-quiet flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-canvas">
+        <div
+          key={`${tab}-${openId ?? ""}-${submitted}`}
+          className={cn(
+            "animate-fade @container flex min-w-0 flex-1 flex-col",
+            web && "mx-auto w-full max-w-5xl",
+            chatOpen && "h-full min-h-0",
+            web ? (chatOpen ? "px-6 pb-6" : "px-6 py-6") : !chatOpen && "px-4 py-4"
+          )}
+        >
+          {/* On the web, back is a control on the page rather than the frame. */}
+          {web && subOpen && (
+            <button
+              onClick={goBack}
+              className="mb-3 inline-flex shrink-0 items-center gap-1 self-start text-[13px] font-medium text-ink-3 transition-colors hover:text-ink"
+            >
+              <Icon name="arrow-left" size={15} />
+              {TABS.find((t) => t.id === tab)!.title}
+            </button>
+          )}
+
           {tab === "home" && (
-            <PortalHome onNew={() => go("new")} onOpenProposal={openProposal} />
+            <PortalHome
+              onNew={() => go("new")}
+              onOpenProposal={openProposal}
+              onSeeAll={() => go("mine")}
+            />
           )}
 
           {tab === "new" &&
@@ -146,7 +242,6 @@ export default function OrganizerPortal({ onBackToApp }: { onBackToApp: () => vo
             (openId ? (
               <OrganizerProposal
                 proposalId={openId}
-                onBack={() => setOpenId(null)}
                 onOpenChat={() => openChat(openId)}
               />
             ) : (
@@ -157,13 +252,181 @@ export default function OrganizerPortal({ onBackToApp }: { onBackToApp: () => vo
             <OrganizerChat openId={chatId} onOpen={openChat} isUnread={isUnread} />
           )}
         </div>
-
-        <footer className="mx-auto max-w-6xl px-4 pb-6 pt-2 text-[11px] text-ink-4 sm:px-6">
-          Grab Event Partner Portal · operated by EventDesk on behalf of Grab · eventdesk.com
-          (prototype — all data is mock)
-        </footer>
       </main>
+
+      {/* In-app tab bar, where a mini app puts its navigation. */}
+      {!web && (
+      <nav
+        aria-label="Portal"
+        className="shrink-0 border-t border-line bg-surface/95 backdrop-blur"
+      >
+        <div className="flex items-stretch justify-around px-1 pb-1.5 pt-1.5">
+          {TABS.map((t) => {
+            const active = t.id === tab;
+            const count = counts[t.id];
+            return (
+              <button
+                key={t.id}
+                onClick={() => go(t.id)}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1 text-[10px] leading-none transition-colors",
+                  active ? "font-semibold text-brand" : "text-ink-4 hover:text-ink-3"
+                )}
+              >
+                <span className="relative">
+                  <Icon name={t.icon} size={20} />
+                  {!!count && (
+                    <span className="tnum absolute -right-2 -top-1.5 grid h-[15px] min-w-[15px] place-items-center rounded-full bg-brand px-1 text-[9px] font-semibold text-white ring-2 ring-surface">
+                      {count}
+                    </span>
+                  )}
+                </span>
+                <span className="max-w-full truncate">{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+      )}
+
+      {profileOpen && <AccountSheet web={web} onClose={() => setProfileOpen(false)} />}
     </div>
+  );
+}
+
+/**
+ * What sits behind the avatar: the Grab account the mini app inherited, and
+ * who runs the portal. A bottom sheet, because that is where a phone puts
+ * something you glance at and dismiss.
+ */
+function AccountSheet({ onClose, web }: { onClose: () => void; web?: boolean }) {
+  const rows: { icon: IconName; label: string; value: string }[] = [
+    { icon: "file", label: "Email", value: ORGANIZER.email },
+    { icon: "users", label: "Phone", value: ORGANIZER.phone },
+  ];
+
+  return (
+    <div
+      role="dialog"
+      aria-label="Account"
+      className={cn(
+        "absolute inset-0 z-20 flex flex-col",
+        web ? "items-end" : "justify-end"
+      )}
+    >
+      <button
+        aria-label="Close account"
+        onClick={onClose}
+        className={cn(
+          "animate-fade absolute inset-0 cursor-default",
+          web ? "bg-ink/10" : "bg-ink/35"
+        )}
+      />
+
+      {/* A sheet on a phone, a menu under the avatar on a desktop. */}
+      <div
+        className={cn(
+          "relative bg-surface pb-5 shadow-float",
+          web
+            ? "animate-rise mr-3 mt-14 w-[21rem] max-w-[calc(100%-1.5rem)] rounded-2xl border border-line sm:mr-6"
+            : "animate-sheet rounded-t-2xl"
+        )}
+      >
+        {!web && (
+          <div className="flex justify-center pb-1 pt-2.5">
+            <span className="h-1 w-9 rounded-full bg-line" />
+          </div>
+        )}
+
+        <div className={cn("flex items-center gap-3 px-4 pb-3", web ? "pt-4" : "pt-1.5")}>
+         
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-ink-3 transition-colors hover:bg-muted-soft"
+          >
+            <Icon name="x" size={16} />
+          </button>
+        </div>
+
+        <dl className="px-4">
+          <div className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+            {rows.map((r) => (
+              <div key={r.label} className="flex items-center gap-3 bg-surface px-3 py-2.5">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-canvas text-ink-3">
+                  <Icon name={r.icon} size={15} />
+                </span>
+                <div className="min-w-0">
+                  <dt className="text-[11px] text-ink-4">{r.label}</dt>
+                  <dd className="truncate text-[13px] text-ink">{r.value}</dd>
+                </div>
+              </div>
+            ))}
+          </div>
+        </dl>
+
+        {!web && <DesktopHandoff />}
+
+        
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The same portal, in a browser. It belongs here because this is where the
+ * account already is, and the one thing worth doing on a phone is taking the
+ * address with you.
+ */
+function DesktopHandoff() {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(`https://${PORTAL_HOST}`);
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+  }
+
+  return (
+    <section className="mt-3 px-4">
+      <div className="rounded-xl border border-line bg-canvas p-3">
+        <div className="flex items-start gap-2.5">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-surface text-ink-3">
+            <Icon name="globe" size={15} />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[13px] font-medium text-ink">Continue on a computer</p>
+            <p className="mt-0.5 text-[11px] leading-snug text-ink-3">
+              The same portal runs at {PORTAL_HOST}. Sign in with {ORGANIZER.email} — the
+              address on this account.
+            </p>
+          </div>
+        </div>
+
+        <Button size="sm" variant="secondary" block icon="clipboard" className="mt-2.5" onClick={copyLink}>
+          Copy link
+        </Button>
+
+        <p aria-live="polite" className="mt-1.5 flex items-start gap-1.5 text-[11px] text-ink-3">
+          {state !== "idle" && (
+            <>
+              <Icon
+                name={state === "failed" ? "info" : "check-circle"}
+                size={12}
+                className={cn("mt-px shrink-0", state === "failed" ? "text-warn" : "text-brand")}
+              />
+              {state === "copied"
+                ? `${PORTAL_HOST} copied — open it on your computer`
+                : `Copy did not work — the address is ${PORTAL_HOST}`}
+            </>
+          )}
+        </p>
+      </div>
+    </section>
   );
 }
 

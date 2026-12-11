@@ -6,10 +6,21 @@ import StaffPage from "./pages/StaffPage";
 import type { Device, Role } from "./lib/roles";
 import { cn } from "./lib/cn";
 
+/**
+ * A link shared out of the mini app (?view=desktop) should open the portal the
+ * way a computer would show it, not the phone mockup.
+ */
+function deviceFromUrl(): Device {
+  if (typeof window === "undefined") return "phone";
+  return new URLSearchParams(window.location.search).get("view") === "desktop"
+    ? "desktop"
+    : "phone";
+}
+
 export default function App() {
   const [role, setRole] = useState<Role>("organizer");
   /** Which door the organizer demo comes through: the Grab app, or a browser. */
-  const [device, setDevice] = useState<Device>("phone");
+  const [device, setDevice] = useState<Device>(deviceFromUrl);
 
   return (
     <ProposalProvider>

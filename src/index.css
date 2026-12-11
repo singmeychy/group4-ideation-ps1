@@ -36,6 +36,9 @@
 
   --radius-card: 16px;
 
+  /* Small phones (320–359px) get a tighter mini-app header than a 390px one. */
+  --breakpoint-xs: 23rem;
+
   /* Light theme: depth is a hairline plus the smallest neutral shadow. */
   --shadow-soft: 0 1px 2px rgb(13 27 20 / 0.05);
   --shadow-float: 0 2px 4px rgb(13 27 20 / 0.06),
@@ -149,6 +152,10 @@
   .animate-slide-in {
     animation: slide-in 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
+  /* Bottom sheets come up from the edge they are attached to. */
+  .animate-sheet {
+    animation: sheet 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
 }
 
 @keyframes rise {
@@ -182,10 +189,20 @@
   }
 }
 
+@keyframes sheet {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-rise,
   .animate-fade,
-  .animate-slide-in {
+  .animate-slide-in,
+  .animate-sheet {
     animation: none;
   }
 }

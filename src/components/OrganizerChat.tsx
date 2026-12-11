@@ -1,7 +1,7 @@
 import { useOrganizerThreads, GENERAL_THREAD } from "../lib/threads";
 import type { Thread } from "../lib/threads";
 import ChatThread from "./ChatThread";
-import { Avatar, Card, EmptyState } from "./ui";
+import { Avatar } from "./ui";
 import grabLogo from "../assets/grab-logo.svg";
 import { cn } from "../lib/cn";
 
@@ -21,61 +21,42 @@ const when = (t: number) => {
     : d.toLocaleDateString([], { day: "numeric", month: "short" });
 };
 
-/** Messages: every conversation with Grab, inbox beside the open thread. */
+/**
+ * Messages, the way a phone does it: the inbox, or the open thread filling
+ * the screen. Who the thread is with and the way back are the mini app's
+ * header, so neither is repeated here.
+ */
 export default function OrganizerChat({ openId, onOpen, isUnread }: Props) {
   const threads = useOrganizerThreads();
   const open = threads.find((t) => t.id === openId) ?? null;
 
-  return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="text-xl font-medium text-ink">Messages</h2>
+  if (open) {
+    return (
+      // Edge to edge on a phone, where a conversation is the whole screen;
+      // a panel once there is room around it.
+      <div className="flex min-h-0 w-full flex-1 flex-col @3xl:mx-auto @3xl:max-w-3xl @3xl:overflow-hidden @3xl:rounded-card @3xl:border @3xl:border-line @3xl:bg-surface @3xl:shadow-soft">
+        {/* The header carries the event name; this says who is on the other end. */}
+        <p className="shrink-0 bg-canvas px-4 pt-2.5 text-center text-[11px] text-ink-4">
+          Grab Partnership Team
+          {open.id !== GENERAL_THREAD && ` · ${open.subtitle}`}
+        </p>
+        <ChatThread proposalId={open.id} as="organizer" fill />
       </div>
+    );
+  }
 
-      <div className="grid min-w-0 gap-4 md:grid-cols-[300px_minmax(0,1fr)]">
-        <Card className={cn("divide-y divide-line overflow-hidden", open && "hidden md:block")}>
-          {threads.map((t) => (
-            <ThreadRow
-              key={t.id}
-              thread={t}
-              active={t.id === openId}
-              unread={isUnread(t)}
-              onOpen={() => onOpen(t.id)}
-            />
-          ))}
-        </Card>
-
-        <div className={cn("min-w-0", !open && "hidden md:block")}>
-          {open ? (
-            <div className="flex h-[min(620px,calc(100dvh-260px))] min-h-[380px] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-soft">
-              <div className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-3">
-                <button
-                  onClick={() => onOpen("")}
-                  className="text-[13px] font-medium text-ink-3 hover:text-ink md:hidden"
-                >
-                  ← Inbox
-                </button>
-                <div className="min-w-0">
-                  <p className="truncate text-[14px] font-medium text-ink">{open.title}</p>
-                  <p className="truncate text-[12px] text-ink-3">
-                    {open.id === GENERAL_THREAD
-                      ? "Grab Partnership Team"
-                      : `Grab Partnership Team · ${open.subtitle}`}
-                  </p>
-                </div>
-              </div>
-              <div className="min-h-0 flex-1">
-                <ChatThread proposalId={open.id} as="organizer" fill />
-              </div>
-            </div>
-          ) : (
-            <Card>
-              <EmptyState icon="chat" title="Pick a conversation">
-                Each proposal has its own thread with Grab.
-              </EmptyState>
-            </Card>
-          )}
-        </div>
+  return (
+    <div className="min-w-0 @3xl:mx-auto @3xl:w-full @3xl:max-w-3xl">
+      <div className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+        {threads.map((t) => (
+          <ThreadRow
+            key={t.id}
+            thread={t}
+            active={false}
+            unread={isUnread(t)}
+            onOpen={() => onOpen(t.id)}
+          />
+        ))}
       </div>
     </div>
   );

@@ -12,7 +12,7 @@ export default function AgreementView({
   agreement: Agreement;
 }) {
   return (
-    <article className="rounded-card border border-line bg-surface p-5 shadow-soft sm:p-7">
+    <article className="rounded-card border border-line bg-surface p-5 shadow-soft @md:p-7">
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4">
         <div className="min-w-0">
           <p className="text-[11px] font-medium text-ink-4">

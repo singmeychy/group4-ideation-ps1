@@ -41,7 +41,12 @@ export type IconName =
   | "calculator"
   | "filter"
   | "monitor"
-  | "phone";
+  | "phone"
+  | "lock"
+  | "log-out"
+  | "mail"
+  | "eye"
+  | "eye-off";
 
 /**
  * One stroke-based icon set for the whole prototype, so nothing falls back
@@ -96,6 +101,11 @@ const paths: Record<IconName, string> = {
   refresh: "M20 11a8 8 0 10-2.3 5.7M20 5v6h-6",
   info: "M12 11v5M12 8h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
   external: "M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2h4",
+  lock: "M8 10V8a4 4 0 118 0v2M6.5 10h11a1.5 1.5 0 011.5 1.5v7a1.5 1.5 0 01-1.5 1.5h-11A1.5 1.5 0 015 18.5v-7A1.5 1.5 0 016.5 10z",
+  "log-out": "M15 5H6a1 1 0 00-1 1v12a1 1 0 001 1h9M14 8l4 4-4 4M18 12H9",
+  mail: "M4 7h16v10a1 1 0 01-1 1H5a1 1 0 01-1-1V7zM4.5 7.5l7.5 5.5 7.5-5.5",
+  eye: "M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12 18 17.5 12 17.5 2.5 12 2.5 12zM12 14.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z",
+  "eye-off": "M4 4l16 16M9.6 9.7A2.5 2.5 0 0012 14.5c.7 0 1.3-.3 1.8-.7M6.2 6.9C3.9 8.5 2.5 12 2.5 12S6 17.5 12 17.5c1.7 0 3.1-.4 4.3-1M18.4 15c1.9-1.6 3.1-3 3.1-3S18 6.5 12 6.5c-.5 0-1 0-1.5.1",
   filter: "M4 6h16M7 12h10M10 18h4",
   monitor: "M4 5h16a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V6a1 1 0 011-1zM9 20h6M12 16v4",
   phone: "M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zM10.5 18h3",

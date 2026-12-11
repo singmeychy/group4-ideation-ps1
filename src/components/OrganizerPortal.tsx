@@ -15,8 +15,14 @@ import { cn } from "../lib/cn";
 
 export type PortalTab = "home" | "new" | "mine" | "messages";
 
-/** Where the same portal answers outside the Grab app. */
+/** The brand the portal runs under outside the Grab app. */
 const PORTAL_HOST = "eventdesk.com";
+
+/** Where this prototype is actually deployed. */
+const PORTAL_LINK_HOST = "grab-event-logistics.vercel.app";
+
+/** ?view=desktop lands straight on the browser layout of the organizer portal. */
+const PORTAL_URL = `https://${PORTAL_LINK_HOST}/?view=desktop`;
 
 const TABS: { id: PortalTab; label: string; title: string; icon: IconName }[] = [
   { id: "home", label: "Home", title: "Partnership", icon: "home" },
@@ -384,7 +390,7 @@ function DesktopHandoff() {
 
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(`https://${PORTAL_HOST}`);
+      await navigator.clipboard.writeText(PORTAL_URL);
       setState("copied");
     } catch {
       setState("failed");
@@ -401,13 +407,23 @@ function DesktopHandoff() {
           <div className="min-w-0">
             <p className="text-[13px] font-medium text-ink">Continue on a computer</p>
             <p className="mt-0.5 text-[11px] leading-snug text-ink-3">
-              The same portal runs at {PORTAL_HOST}. Sign in with {ORGANIZER.email} — the
-              address on this account.
+              The same portal, your same proposals — signed in as {ORGANIZER.email}.
             </p>
           </div>
         </div>
 
-        <Button size="sm" variant="secondary" block icon="clipboard" className="mt-2.5" onClick={copyLink}>
+        {/* Tapping the address opens the browser layout in a new tab right away. */}
+        <a
+          href={PORTAL_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2.5 flex items-center gap-1.5 rounded-lg bg-surface px-2.5 py-2 text-[11.5px] font-medium text-brand-dark transition-colors hover:bg-brand-soft"
+        >
+          <span className="min-w-0 truncate">{PORTAL_LINK_HOST}</span>
+          <Icon name="external" size={12} className="shrink-0" />
+        </a>
+
+        <Button size="sm" variant="secondary" block icon="clipboard" className="mt-2" onClick={copyLink}>
           Copy link
         </Button>
 
@@ -420,8 +436,8 @@ function DesktopHandoff() {
                 className={cn("mt-px shrink-0", state === "failed" ? "text-warn" : "text-brand")}
               />
               {state === "copied"
-                ? `${PORTAL_HOST} copied — open it on your computer`
-                : `Copy did not work — the address is ${PORTAL_HOST}`}
+                ? "Link copied — paste it into a browser on your computer"
+                : `Copy did not work — the address is ${PORTAL_LINK_HOST}`}
             </>
           )}
         </p>

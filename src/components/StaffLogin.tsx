@@ -1,7 +1,12 @@
 import { useState, type FormEvent } from "react";
 import Icon from "./Icon";
 import { Button } from "./ui";
-import { STAFF, STAFF_DEMO_CODE, STAFF_DOMAIN } from "../lib/account";
+import {
+  STAFF,
+  STAFF_DEMO_CODE,
+  STAFF_DEMO_PASSWORD,
+  STAFF_DOMAIN,
+} from "../lib/account";
 import { inputClass } from "../lib/styles";
 import grabLogo from "../assets/grab-logo.svg";
 import { cn } from "../lib/cn";
@@ -14,10 +19,11 @@ type Step = "signin" | "code";
 
 export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
   const [step, setStep] = useState<Step>("signin");
+  // Every field starts filled with the demo account: signing in is two clicks.
   const [email, setEmail] = useState(STAFF.email);
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useState(STAFF_DEMO_PASSWORD);
   const [showPassword, setShowPassword] = useState(false);
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(STAFF_DEMO_CODE);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"password" | "code" | null>(null);
 
@@ -109,6 +115,8 @@ export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
                   </button>
                 </Field>
 
+                
+
                 <ErrorNote error={error} />
 
                 <Button type="submit" block size="lg" disabled={busy !== null}>
@@ -122,7 +130,7 @@ export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
                 Two-step verification
               </h1>
               <p className="mt-1 text-[13px] leading-snug text-ink-3">
-                Enter the 6-digit code from Grab Authenticator for{" "}
+                Enter the {STAFF_DEMO_CODE.length}-digit code from Grab Authenticator for{" "}
                 <span className="break-all font-medium text-ink-2">{email.trim()}</span>.
               </p>
 
@@ -130,10 +138,10 @@ export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
                 <input
                   value={code}
                   inputMode="numeric"
-                  maxLength={6}
+                  maxLength={STAFF_DEMO_CODE.length}
                   autoFocus
-                  aria-label="6-digit code"
-                  placeholder="000000"
+                  aria-label={`${STAFF_DEMO_CODE.length}-digit code`}
+                  placeholder={"0".repeat(STAFF_DEMO_CODE.length)}
                   onChange={(e) => {
                     setCode(e.target.value.replace(/\D/g, ""));
                     setError(null);
@@ -160,7 +168,7 @@ export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
                   disabled={busy !== null}
                   onClick={() => {
                     setStep("signin");
-                    setCode("");
+                    setCode(STAFF_DEMO_CODE);
                     setError(null);
                   }}
                 >

@@ -37,7 +37,8 @@ export const STAFF: Account = {
 /** Only work addresses reach the console. */
 export const STAFF_DOMAIN = "grab.com";
 
-/** The one-time code the demo accepts, shown on screen so no demo stalls. */
+/** The credentials the demo accepts, filled in so no demo stalls at the door. */
+export const STAFF_DEMO_PASSWORD = "grab1234";
 export const STAFF_DEMO_CODE = "12345";
 
 /**

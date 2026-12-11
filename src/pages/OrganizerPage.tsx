@@ -2,6 +2,7 @@ import { useState } from "react";
 import GrabHome from "../components/GrabHome";
 import PhoneFrame from "../components/PhoneFrame";
 import OrganizerPortal from "../components/OrganizerPortal";
+import OrganizerLogin from "../components/OrganizerLogin";
 import type { Device } from "../lib/roles";
 
 /**
@@ -12,11 +13,16 @@ import type { Device } from "../lib/roles";
  */
 export default function OrganizerPage({ device }: { device: Device }) {
   const [inPortal, setInPortal] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
 
   if (device === "desktop") {
     return (
       <div className="animate-fade h-full">
-        <OrganizerPortal layout="web" />
+        {signedIn ? (
+          <OrganizerPortal layout="web" />
+        ) : (
+          <OrganizerLogin onSignIn={() => setSignedIn(true)} />
+        )}
       </div>
     );
   }
@@ -25,7 +31,14 @@ export default function OrganizerPage({ device }: { device: Device }) {
     <PhoneFrame>
       {inPortal ? (
         <div className="animate-rise h-full">
-          <OrganizerPortal onBackToApp={() => setInPortal(false)} />
+          {signedIn ? (
+            <OrganizerPortal onBackToApp={() => setInPortal(false)} />
+          ) : (
+            <OrganizerLogin
+              onSignIn={() => setSignedIn(true)}
+              onBack={() => setInPortal(false)}
+            />
+          )}
         </div>
       ) : (
         <GrabHome onOpenEvents={() => setInPortal(true)} />

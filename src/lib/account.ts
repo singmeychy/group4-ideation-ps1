@@ -40,6 +40,7 @@ export const STAFF_DOMAIN = "grab.com";
 /** The credentials the demo accepts, filled in so no demo stalls at the door. */
 export const STAFF_DEMO_PASSWORD = "grab1234";
 export const STAFF_DEMO_CODE = "12345";
+export const ORGANIZER_DEMO_PASSWORD = "partner1234";
 
 /**
  * The signed-in organizer is always Grab-green, rather than taking the

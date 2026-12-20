@@ -150,6 +150,19 @@ export default function ProposalDetail({
           </div>
         )}
 
+        {/* The organizer's own write-up, when they left one. */}
+        {proposal.summary && (
+          <div className="rounded-xl border border-line bg-surface p-3.5 shadow-soft">
+            <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-4">
+              <Icon name="chat" size={13} />
+              In the organizer's words
+            </p>
+            <p className="mt-1.5 whitespace-pre-line text-[13px] leading-relaxed text-ink-2">
+              {proposal.summary}
+            </p>
+          </div>
+        )}
+
         {/* The trade at a glance — what goes out against what comes back. */}
         <div className="grid min-w-0 gap-2.5 sm:grid-cols-2">
           <div className="rounded-xl border border-line bg-surface p-3.5 shadow-soft">

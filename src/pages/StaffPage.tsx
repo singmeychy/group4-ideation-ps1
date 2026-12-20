@@ -12,13 +12,12 @@ import StaffAgreements from "../components/StaffAgreements";
 import StaffCalculator from "../components/StaffCalculator";
 import StaffScoring from "../components/StaffScoring";
 import StaffMessages from "../components/StaffMessages";
-import StaffLogin from "../components/StaffLogin";
 import Icon from "../components/Icon";
 import { Badge, Card, Drawer } from "../components/ui";
 import { STAFF } from "../lib/account";
 import { cn } from "../lib/cn";
 
-export default function StaffPage() {
+export default function StaffPage({ onSignOut }: { onSignOut: () => void }) {
   const { proposals } = useProposals();
   const [section, setSection] = useState<StaffSection>("overview");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -27,18 +26,16 @@ export default function StaffPage() {
   const [calcId, setCalcId] = useState<string | null>(null);
   // Offers as set in the Offer builder, by proposal — what "Send offer" sends.
   const [drafts, setDrafts] = useState<Record<string, OfferTerms>>({});
-  // The console is internal, so it starts locked and asks who is reviewing.
-  const [signedIn, setSignedIn] = useState(false);
 
   const count = (fn: (p: Proposal) => boolean) => proposals.filter(fn).length;
 
   function signOut() {
-    setSignedIn(false);
     setSection("overview");
     setSelectedId(null);
     setThreadId(null);
     setAgreementId(null);
     setCalcId(null);
+    onSignOut();
   }
 
   function openProposal(id: string) {
@@ -60,8 +57,6 @@ export default function StaffPage() {
     setAgreementId(id);
     setSection("agreements");
   }
-
-  if (!signedIn) return <StaffLogin onSignIn={() => setSignedIn(true)} />;
 
   return (
     <div className="flex h-full flex-col sm:flex-row">

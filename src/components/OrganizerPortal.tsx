@@ -38,6 +38,8 @@ interface PortalProps {
   /** Only a mini app can leave to Grab; on the web there is nowhere to go. */
   onBackToApp?: () => void;
   layout?: PortalLayout;
+  /** Ends the session — the portal has no other way to change account. */
+  onSignOut: () => void;
 }
 
 /**
@@ -46,7 +48,11 @@ interface PortalProps {
  * eventdesk.com the same screens sit under a web nav. Nothing below the
  * chrome knows which one it is.
  */
-export default function OrganizerPortal({ onBackToApp, layout = "app" }: PortalProps) {
+export default function OrganizerPortal({
+  onBackToApp,
+  layout = "app",
+  onSignOut,
+}: PortalProps) {
   const web = layout === "web";
   const { proposals } = useProposals();
   const threads = useOrganizerThreads();
@@ -296,7 +302,9 @@ export default function OrganizerPortal({ onBackToApp, layout = "app" }: PortalP
       </nav>
       )}
 
-      {profileOpen && <AccountSheet web={web} onClose={() => setProfileOpen(false)} />}
+      {profileOpen && (
+        <AccountSheet web={web} onClose={() => setProfileOpen(false)} onSignOut={onSignOut} />
+      )}
     </div>
   );
 }
@@ -306,7 +314,15 @@ export default function OrganizerPortal({ onBackToApp, layout = "app" }: PortalP
  * who runs the portal. A bottom sheet, because that is where a phone puts
  * something you glance at and dismiss.
  */
-function AccountSheet({ onClose, web }: { onClose: () => void; web?: boolean }) {
+function AccountSheet({
+  onClose,
+  web,
+  onSignOut,
+}: {
+  onClose: () => void;
+  web?: boolean;
+  onSignOut: () => void;
+}) {
   const rows: { icon: IconName; label: string; value: string }[] = [
     { icon: "file", label: "Email", value: ORGANIZER.email },
     { icon: "users", label: "Phone", value: ORGANIZER.phone },
@@ -374,7 +390,11 @@ function AccountSheet({ onClose, web }: { onClose: () => void; web?: boolean }) 
 
         {!web && <DesktopHandoff />}
 
-        
+        <div className="px-4 pt-3">
+          <Button block variant="secondary" icon="log-out" onClick={onSignOut}>
+            {web ? "Sign out" : "Sign out of Grab"}
+          </Button>
+        </div>
       </div>
     </div>
   );

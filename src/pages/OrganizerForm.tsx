@@ -3,7 +3,7 @@ import { useProposals } from "../context/proposalStore";
 import { SPONSOR_TIERS, type PartnerKind, type Proposal, type SponsorTier } from "../types/proposal";
 import { BOOTH_SPOTS, PARTNER_KINDS, VISIBILITY_LABELS, suggestedCodes } from "../lib/partner";
 import Icon, { type IconName } from "../components/Icon";
-import { AiLabel, Button, Meter } from "../components/ui";
+import { AiLabel, AiSpark, Button, Meter } from "../components/ui";
 import { cn } from "../lib/cn";
 import { eventDays, formatDates, isoFromToday } from "../lib/dates";
 
@@ -47,7 +47,36 @@ const visibilityOptions: Option[] = Object.entries(VISIBILITY_LABELS).map(([id, 
 
 const boothOptions: Option[] = Object.keys(BOOTH_SPOTS).map((id) => ({ id, label: id }));
 
-const STEPS = ["Upload", "Your event", "What you need", "What Grab gets"];
+const STEPS = ["What to include", "Upload", "Review & submit"];
+
+/** What a proposal PDF should cover, and what the AI pulls out of each part. */
+const CHECKLIST: { icon: IconName; title: string; detail: string }[] = [
+  {
+    icon: "calendar",
+    title: "The event itself",
+    detail: "Name, what kind of event it is, the dates and the venue.",
+  },
+  {
+    icon: "users",
+    title: "Who is coming",
+    detail: "Roughly how many guests, and who they are — students, families, staff.",
+  },
+  {
+    icon: "ticket",
+    title: "What you need from Grab",
+    detail: "Promo codes, a pickup point, cash sponsorship — and how guests would use it.",
+  },
+  {
+    icon: "handshake",
+    title: "What Grab gets back",
+    detail: "A booth, your logo on materials, a banner, a stage mention, a social post.",
+  },
+  {
+    icon: "mail",
+    title: "Who to reply to",
+    detail: "A contact name and email, so the team can come back to you.",
+  },
+];
 
 /** The signed-in organizer — their email comes from the account. */
 const ACCOUNT_EMAIL = "events@brightstage.asia";
@@ -74,18 +103,94 @@ const SAMPLE = {
 
 type FieldKey = "kind" | "eventName" | "date" | "sizeId" | "location" | "visibility" | "boothSpot";
 
-const FIELD_NAMES: Record<FieldKey, string> = {
-  kind: "Event type",
-  eventName: "Event name",
-  date: "Dates",
-  sizeId: "Guest count",
-  location: "Venue",
-  visibility: "Visibility",
-  boothSpot: "Booth spot",
-};
+interface Fact {
+  /** Stable id — also the row's DOM id, so a gap chip can scroll to it. */
+  key: string;
+  label: string;
+  value: string;
+  /** Read from the PDF by AI — marked so the organizer knows to check it. */
+  ai?: boolean;
+  /** Blank is fine; no warning, no "Add this". */
+  optional?: boolean;
+  /** The input that corrects this answer, shown in place of the row. */
+  control: ReactNode;
+}
 
 const labelsOf = (options: Option[], ids: string[]) =>
   options.filter((o) => ids.includes(o.id)).map((o) => o.label);
+
+/** "a, b and c" — a list a person would read out. */
+const sentenceList = (items: string[]) =>
+  items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/** "a career fair", "an influencer event" — so the draft reads as a sentence. */
+const withArticle = (noun: string) => `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
+
+interface DraftInput {
+  kind: PartnerKind | "";
+  eventName: string;
+  date: string;
+  endDate: string;
+  sizeId: string;
+  location: string;
+  audienceType: string;
+  askIds: string[];
+  note: string;
+  tier?: SponsorTier;
+  visibility: string[];
+  boothSpot: string;
+  offerNote: string;
+}
+
+/**
+ * The proposal written out as prose, from the answers given so far. The
+ * organizer reads this on the review step and rewrites it in their own
+ * words — it is the one part of the submission that is not a field, so it
+ * is where anything the form never asked about can still be said.
+ */
+function draftSummary(v: DraftInput): string {
+  const name = v.eventName.trim() || "Our event";
+  const kindLabel = v.kind ? withArticle(lower(PARTNER_KINDS[v.kind].label)) : "an event";
+  const guests = sizeOptions.find((o) => o.id === v.sizeId)?.label.toLowerCase();
+
+  const opening = [
+    `${name} is ${kindLabel}`,
+    v.location.trim() ? ` at ${v.location.trim()}` : "",
+    v.date ? ` on ${formatDates(v.date, v.endDate || undefined)}` : "",
+    guests ? `. We expect ${guests} guests` : "",
+    v.audienceType.trim()
+      ? `, mostly ${sentenceList(
+          v.audienceType
+            .split(",")
+            .map((part) => lower(part.trim()))
+            .filter(Boolean)
+        )}`
+      : "",
+    ".",
+  ].join("");
+
+  const asks = labelsOf(askOptions, v.askIds).map(lower);
+  const tierLabel = SPONSOR_TIERS.find((o) => o.id === v.tier)?.label;
+  const askLine = [
+    asks.length ? `We are asking Grab for ${sentenceList(asks)}` : "We are asking Grab to partner with us",
+    tierLabel ? ` as a ${lower(tierLabel)} sponsor` : "",
+    ".",
+  ].join("");
+  const ask = [askLine, v.note.trim()].filter(Boolean).join("\n");
+
+  const offers = labelsOf(visibilityOptions, v.visibility).map(lower);
+  const back = [
+    offers.length ? `In return Grab gets ${sentenceList(offers)}.` : "",
+    v.boothSpot ? `The booth would go at the ${lower(v.boothSpot)}.` : "",
+    v.offerNote.trim(),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return [opening, ask, back].filter(Boolean).join("\n\n");
+}
 
 export default function OrganizerForm({ onSubmitted }: Props) {
   const { dispatch } = useProposals();
@@ -108,8 +213,21 @@ export default function OrganizerForm({ onSubmitted }: Props) {
   /** The real file, so the Grab team opens the document, not just its name. */
   const [file, setFile] = useState<File | null>(null);
   const [reading, setReading] = useState(false);
-  /** Fields the PDF filled, and the ones it could not find. */
-  const [extracted, setExtracted] = useState<{ filled: number; missing: FieldKey[] } | null>(null);
+  /**
+   * The proposal in prose. AI keeps it in step with the answers until the
+   * organizer types in it; after that their words stand and the AI version
+   * is only one tap away again.
+   */
+  /** The one answer being corrected, if any — key of a row in `groups`. */
+  const [editing, setEditing] = useState<string | null>(null);
+  /** The scrolling pane this form sits in, so each step can start at the top. */
+  const root = useRef<HTMLDivElement>(null);
+  const [summaryText, setSummaryText] = useState("");
+  const [summaryEdited, setSummaryEdited] = useState(false);
+  /** Which answers the AI filled, and the ones it could not find. */
+  const [extracted, setExtracted] = useState<
+    { filled: number; missing: FieldKey[]; found: string[] } | null
+  >(null);
 
   const wantsBooth = visibility.includes("booth");
 
@@ -129,12 +247,65 @@ export default function OrganizerForm({ onSubmitted }: Props) {
       setVisibility(SAMPLE.visibility);
       setBoothSpot(SAMPLE.boothSpot);
       setOfferNote(SAMPLE.offerNote);
-      setExtracted({ filled: 9, missing: ["sizeId", "boothSpot"] });
+      setExtracted({
+        filled: 9,
+        missing: ["sizeId", "boothSpot"],
+        found: [
+          "kind",
+          "eventName",
+          "date",
+          "location",
+          "audienceType",
+          "askIds",
+          "note",
+          "visibility",
+          "offerNote",
+        ],
+      });
       setReading(false);
-      setStep(1);
+      setStep(2);
     }, 1500);
     return () => clearTimeout(timer);
   }, [reading]);
+
+  const draftInput: DraftInput = {
+    kind,
+    eventName,
+    date,
+    endDate,
+    sizeId,
+    location,
+    audienceType,
+    askIds,
+    note,
+    tier,
+    visibility,
+    boothSpot,
+    offerNote,
+  };
+  const aiDraft = draftSummary(draftInput);
+  /**
+   * Until the organizer types, the box shows the AI draft and follows every
+   * answer they change. Once they type, their own text stands and going
+   * back to edit an answer no longer overwrites it.
+   */
+  const summaryValue = summaryEdited ? summaryText : aiDraft;
+
+  // Each step starts at the top: carrying the last one's scroll position
+  // drops people into the middle of the next screen.
+  useEffect(() => {
+    root.current?.closest(".scroll-quiet")?.scrollTo({ top: 0 });
+  }, [step]);
+
+  /** Open a row for editing and bring it into view, from anywhere on the page. */
+  function editFact(key: string) {
+    setEditing(key);
+    requestAnimationFrame(() => {
+      const row = document.getElementById(`fact-${key}`);
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      row?.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+    });
+  }
 
   function pickFile(f: File | null) {
     if (!f) return;
@@ -154,16 +325,285 @@ export default function OrganizerForm({ onSubmitted }: Props) {
   };
   /** Still empty and not found in the PDF — highlighted until answered. */
   const missing = (key: FieldKey) => !!extracted?.missing.includes(key) && !values[key];
-  const stillMissing = (extracted?.missing ?? []).filter((k) => !values[k]);
 
-  const stepDone = [
-    file !== null && !reading,
-    values.kind && values.eventName && values.date && values.sizeId && values.location,
-    note.trim().length > 0,
-    values.visibility && values.boothSpot && /\S+@\S+\.\S+/.test(email),
-  ];
+  const readyToSend =
+    values.kind &&
+    values.eventName &&
+    values.date &&
+    values.sizeId &&
+    values.location &&
+    note.trim().length > 0 &&
+    values.visibility &&
+    values.boothSpot &&
+    /\S+@\S+\.\S+/.test(email);
+
+  const stepDone = [true, file !== null && !reading, readyToSend];
 
   const isLast = step === STEPS.length - 1;
+
+  /* ---------------------------------------------------- Review summary
+   * Every answer on one page. Each group reads as a list until it is
+   * opened, and opens onto the real inputs — so a wrong answer is fixed
+   * where it is read, with no walk back through the form.
+   */
+  const aiFilled = (key: string) => extracted?.found.includes(key) ?? false;
+
+  /**
+   * Everything the AI pulled out, as facts to proofread rather than fields
+   * to fill. Each carries the control that corrects it, opened one at a
+   * time and in place, so the page never turns back into a form.
+   */
+  const groups: { title: string; icon: IconName; facts: Fact[] }[] = [
+    {
+      title: "Your event",
+      icon: "calendar",
+      facts: [
+        {
+          key: "kind",
+          label: "Event type",
+          value: kind ? PARTNER_KINDS[kind].label : "",
+          ai: aiFilled("kind"),
+          control: (
+            <Select
+              label="What kind of event?"
+              placeholder="Choose one"
+              options={kindOptions}
+              value={kind}
+              onChange={(id) => setKind(id as PartnerKind)}
+              missing={missing("kind")}
+            />
+          ),
+        },
+        {
+          key: "eventName",
+          label: "Event name",
+          value: eventName.trim(),
+          ai: aiFilled("eventName"),
+          control: (
+            <Field
+              label="Event name"
+              value={eventName}
+              onChange={setEventName}
+              placeholder="Campus Career Fair"
+              missing={missing("eventName")}
+            />
+          ),
+        },
+        {
+          key: "dates",
+          label: "Dates",
+          value: date ? formatDates(date, endDate || undefined) : "",
+          ai: aiFilled("date"),
+          control: (
+            <DateRange
+              start={date}
+              end={endDate}
+              onChange={(from, to) => {
+                setDate(from);
+                setEndDate(to);
+              }}
+            />
+          ),
+        },
+        {
+          key: "sizeId",
+          label: "Guests",
+          value: sizeOptions.find((o) => o.id === sizeId)?.label ?? "",
+          ai: aiFilled("sizeId"),
+          control: (
+            <Select
+              label="How many guests?"
+              placeholder="Choose a range"
+              options={sizeOptions}
+              value={sizeId}
+              onChange={setSizeId}
+              missing={missing("sizeId")}
+            />
+          ),
+        },
+        {
+          key: "location",
+          label: "Venue",
+          value: location.trim(),
+          ai: aiFilled("location"),
+          control: (
+            <Field
+              label="Where is it?"
+              value={location}
+              onChange={setLocation}
+              placeholder="Venue, city"
+              missing={missing("location")}
+            />
+          ),
+        },
+        {
+          key: "audienceType",
+          label: "Audience",
+          value: audienceType.trim(),
+          ai: aiFilled("audienceType"),
+          optional: true,
+          control: (
+            <Field
+              label="Who is coming?"
+              optional
+              value={audienceType}
+              onChange={setAudienceType}
+              placeholder="University students, young professionals"
+            />
+          ),
+        },
+      ],
+    },
+    {
+      title: "What you need from Grab",
+      icon: "ticket",
+      facts: [
+        {
+          key: "tier",
+          label: "Sponsorship",
+          value: SPONSOR_TIERS.find((o) => o.id === tier)?.label ?? "",
+          optional: true,
+          control: (
+            <div>
+              <p className="text-[12px] font-medium text-ink-2">Type of sponsorship</p>
+              <div className="mt-1.5 grid grid-cols-3 gap-2">
+                {SPONSOR_TIERS.map((o) => {
+                  const on = tier === o.id;
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setTier(on ? undefined : o.id)}
+                      className={cn(
+                        "min-h-11 rounded-xl border px-2 text-[13px] transition-colors",
+                        on
+                          ? "border-brand bg-brand-soft font-medium text-brand-dark"
+                          : "border-line bg-surface text-ink-2 hover:border-ink-4"
+                      )}
+                    >
+                      {o.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ),
+        },
+        {
+          key: "askIds",
+          label: "Key ask",
+          value: labelsOf(askOptions, askIds).join(", "),
+          ai: aiFilled("askIds"),
+          control: (
+            <MultiSelect
+              label="Your key ask"
+              placeholder="Select all that apply"
+              options={askOptions}
+              selected={askIds}
+              onToggle={(id) => setAskIds(toggle(askIds, id))}
+            />
+          ),
+        },
+        {
+          key: "note",
+          label: "Details",
+          value: note.trim(),
+          ai: aiFilled("note"),
+          control: (
+            <TextArea
+              label="Details"
+              required
+              value={note}
+              onChange={setNote}
+              placeholder={"• How guests will use the codes\n• Where pickups happen\n• Anything else you need"}
+            />
+          ),
+        },
+      ],
+    },
+    {
+      title: "What Grab gets back",
+      icon: "handshake",
+      facts: [
+        {
+          key: "visibility",
+          label: "Visibility",
+          value: labelsOf(visibilityOptions, visibility).join(", "),
+          ai: aiFilled("visibility"),
+          control: (
+            <MultiSelect
+              label="Visibility you can offer"
+              placeholder="Choose all you can offer"
+              options={visibilityOptions}
+              selected={visibility}
+              onToggle={(id) => setVisibility(toggle(visibility, id))}
+              missing={missing("visibility")}
+            />
+          ),
+        },
+        ...(wantsBooth
+          ? [
+              {
+                key: "boothSpot",
+                label: "Booth spot",
+                value: boothOptions.find((o) => o.id === boothSpot)?.label ?? "",
+                ai: aiFilled("boothSpot"),
+                control: (
+                  <Select
+                    label="Where would the booth go?"
+                    placeholder="Choose a spot"
+                    options={boothOptions}
+                    value={boothSpot}
+                    onChange={setBoothSpot}
+                    missing={missing("boothSpot")}
+                  />
+                ),
+              },
+            ]
+          : []),
+        {
+          key: "offerNote",
+          label: "Note",
+          value: offerNote.trim(),
+          ai: aiFilled("offerNote"),
+          optional: true,
+          control: (
+            <TextArea
+              label="Add a note"
+              optional
+              value={offerNote}
+              onChange={setOfferNote}
+              placeholder="Anything else you can offer Grab?"
+            />
+          ),
+        },
+      ],
+    },
+    {
+      title: "Who Grab replies to",
+      icon: "mail",
+      facts: [
+        {
+          key: "email",
+          label: "Email",
+          value: /\S+@\S+\.\S+/.test(email) ? email.trim() : "",
+          control: (
+            <Field
+              label="Your email"
+              type="email"
+              value={email}
+              onChange={setEmail}
+              placeholder="name@organizer.com"
+            />
+          ),
+        },
+      ],
+    },
+  ];
+
+  /** Required answers still blank — the only thing standing between them and send. */
+  const gaps = groups.flatMap((g) => g.facts).filter((f) => !f.optional && !f.value);
 
   function handleSubmit() {
     if (!file) return;
@@ -195,6 +635,7 @@ export default function OrganizerForm({ onSubmitted }: Props) {
       cadence: PARTNER_KINDS[(kind || "other") as PartnerKind].cadence,
       service: "ride",
       sponsorTier: tier,
+      summary: summaryValue.trim() || undefined,
       attachment: { name: file.name, size: file.size, url: URL.createObjectURL(file) },
       status: "submitted",
       history: [{ status: "submitted", at: now }],
@@ -206,7 +647,7 @@ export default function OrganizerForm({ onSubmitted }: Props) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col space-y-4">
+    <div ref={root} className="mx-auto flex w-full max-w-2xl flex-1 flex-col space-y-4">
       <div className="flex items-center justify-between gap-3">
         <p className="text-[14px] font-medium text-ink">{STEPS[step]}</p>
         <span className="tnum shrink-0 rounded-full bg-muted-soft px-2.5 py-1 text-[12px] font-medium text-ink-3">
@@ -215,36 +656,61 @@ export default function OrganizerForm({ onSubmitted }: Props) {
       </div>
       <Meter value={((step + (stepDone[step] ? 1 : 0)) / STEPS.length) * 100} />
 
-      {/* After the PDF is read: what was filled, and what still needs an answer. */}
-      {step > 0 && extracted && (
-        <div
-          className={cn(
-            "flex items-start gap-2.5 rounded-card border p-3.5",
-            stillMissing.length ? "border-warn-line bg-warn-soft/60" : "border-brand-line bg-brand-soft"
-          )}
+      {step === 0 && (
+        <StepCard
+          icon="clipboard"
+          title="What your proposal should cover"
+          blurb="Check your PDF says these five things. AI reads them straight out of it, so the more it covers, the less you type."
         >
-          <Icon
-            name={stillMissing.length ? "info" : "check-circle"}
-            size={16}
-            className={cn("mt-px shrink-0", stillMissing.length ? "text-warn" : "text-brand-dark")}
-          />
-          <div className="min-w-0 text-[13px] text-ink-2">
-            <p className="flex flex-wrap items-center gap-2 font-medium text-ink">
-              Check these details
-              <AiLabel />
-            </p>
-            <p className="mt-0.5">
-              We filled in {extracted.filled} answers from your proposal.{" "}
-              {stillMissing.length
-                ? `Still needed: ${stillMissing.map((k) => FIELD_NAMES[k]).join(", ")} — highlighted below.`
-                : "Everything we need is there — check it looks right."}
+          <ul className="space-y-2.5">
+            {CHECKLIST.map((item) => (
+              <li key={item.title} className="flex gap-2.5">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand">
+                  <Icon name={item.icon} size={14} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-medium text-ink">{item.title}</p>
+                  <p className="text-[12px] leading-relaxed text-ink-3">{item.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="flex items-start gap-2.5 rounded-xl border border-line bg-canvas p-3.5">
+            <Icon name="info" size={15} className="mt-px shrink-0 text-ink-4" />
+            <p className="text-[12px] leading-relaxed text-ink-2">
+              Missing a few of these? Upload it anyway — anything the AI cannot find is flagged on
+              the next screen for you to fill in by hand.
             </p>
           </div>
-        </div>
+        </StepCard>
       )}
 
-      {step === 0 && (
-        <StepCard icon="upload" title="Upload your proposal — we'll fill in the rest">
+      {step === 1 && (
+        <StepCard
+          icon="upload"
+          title="Upload your proposal — AI fills in the rest"
+          blurb="Drop in the PDF you already wrote. Nothing is sent to Grab until you press submit."
+        >
+          <div className="rounded-xl border border-brand-line bg-brand-soft p-3.5">
+            <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-ink">
+              How this works
+              <AiLabel />
+            </p>
+            <ol className="mt-2 space-y-1.5 text-[12px] leading-relaxed text-ink-2">
+              {[
+                "AI reads your PDF and answers the form for you.",
+                "You review every answer and fix anything it got wrong.",
+                "Whatever it could not find is flagged for you to add.",
+              ].map((line, i) => (
+                <li key={line} className="flex gap-2">
+                  <span className="tnum mt-px grid h-4 w-4 shrink-0 place-items-center rounded-full bg-surface text-[10px] font-semibold text-brand-dark">
+                    {i + 1}
+                  </span>
+                  <span>{line}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
           {reading ? (
             <div className="rounded-xl border border-line bg-canvas p-4">
               <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
@@ -273,8 +739,8 @@ export default function OrganizerForm({ onSubmitted }: Props) {
               </span>
               <span className="text-[12px] text-ink-3">
                 {file
-                  ? "Uploaded — your answers are kept if you change it"
-                  : "We read it and fill in the form. You check the details next."}
+                  ? "Read by AI — your answers are kept if you change the file"
+                  : "PDF, up to 10 MB. AI reads it; you review the answers next."}
               </span>
               <span className="mt-1 inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white">
                 {file ? "Change file" : "Browse"}
@@ -293,133 +759,130 @@ export default function OrganizerForm({ onSubmitted }: Props) {
         </StepCard>
       )}
 
-      {step === 1 && (
-        <StepCard icon="calendar" title="Your event">
-          <Select
-            label="What kind of event?"
-            placeholder="Choose one"
-            options={kindOptions}
-            value={kind}
-            onChange={(id) => setKind(id as PartnerKind)}
-            missing={missing("kind")}
-          />
-          <Field
-            label="Event name"
-            value={eventName}
-            onChange={setEventName}
-            placeholder="Campus Career Fair"
-            missing={missing("eventName")}
-          />
-          <DateRange
-            start={date}
-            end={endDate}
-            onChange={(from, to) => {
-              setDate(from);
-              setEndDate(to);
-            }}
-          />
-          <Select
-            label="How many guests?"
-            placeholder="Choose a range"
-            options={sizeOptions}
-            value={sizeId}
-            onChange={setSizeId}
-            missing={missing("sizeId")}
-          />
-          <Field
-            label="Where is it?"
-            value={location}
-            onChange={setLocation}
-            placeholder="Venue, city"
-            missing={missing("location")}
-          />
-        </StepCard>
-      )}
-
       {step === 2 && (
-        <StepCard
-          icon="ticket"
-          title="What do you need from Grab?"
-        >
-          <div>
-            <p className="text-[12px] font-medium text-ink-2">Type of sponsorship</p>
-            <div className="mt-1.5 grid grid-cols-3 gap-2">
-              {SPONSOR_TIERS.map((o) => {
-                const on = tier === o.id;
-                return (
-                  <button
-                    key={o.id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setTier(on ? undefined : o.id)}
-                    className={cn(
-                      "rounded-xl border px-2 py-2.5 text-[13px] transition-colors",
-                      on
-                        ? "border-brand bg-brand-soft font-medium text-brand-dark"
-                        : "border-line bg-surface text-ink-2 hover:border-ink-4"
-                    )}
-                  >
-                    {o.label}
-                  </button>
-                );
-              })}
+        <div className="space-y-3">
+          {/* The document, and what came out of it. */}
+          <div className="animate-rise rounded-card border border-line bg-surface p-3.5 shadow-soft">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-muted-soft text-ink-3">
+                <Icon name="file" size={18} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[14px] font-medium text-ink">{file?.name}</p>
+                <p className="flex items-center gap-1.5 text-[12px] text-ink-3">
+                  <AiSpark size={11} />
+                  {extracted ? `${extracted.filled} answers read from it` : "Attached"}
+                </p>
+              </div>
+              <Button variant="secondary" icon="refresh" onClick={() => setStep(1)}>
+                Replace
+              </Button>
             </div>
           </div>
-          <MultiSelect
-            label="Your key ask"
-            placeholder="Select all that apply"
-            options={askOptions}
-            selected={askIds}
-            onToggle={(id) => setAskIds(toggle(askIds, id))}
-          />
-          <TextArea
-            label="Details"
-            required
-            value={note}
-            onChange={setNote}
-            placeholder={"• How guests will use the codes\n• Where pickups happen\n• Anything else you need"}
-          />
-        </StepCard>
-      )}
 
-      {step === 3 && (
-        <StepCard
-          icon="handshake"
-          title="What does Grab get back?"
-        >
-          <MultiSelect
-            label="Visibility you can offer"
-            placeholder="Choose all you can offer"
-            options={visibilityOptions}
-            selected={visibility}
-            onToggle={(id) => setVisibility(toggle(visibility, id))}
-            missing={missing("visibility")}
-          />
-          {wantsBooth && (
-            <Select
-              label="Where would the booth go?"
-              placeholder="Choose a spot"
-              options={boothOptions}
-              value={boothSpot}
-              onChange={setBoothSpot}
-              missing={missing("boothSpot")}
-            />
+          {/* The only thing between them and sending: what AI could not find. */}
+          {gaps.length > 0 && (
+            <div className="animate-rise rounded-card border border-warn-line bg-warn-soft/60 p-3.5">
+              <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
+                <Icon name="info" size={15} className="shrink-0 text-warn" />
+                {gaps.length === 1
+                  ? "One detail wasn't in your PDF"
+                  : `${gaps.length} details weren't in your PDF`}
+              </p>
+              <p className="mt-0.5 text-[12px] leading-relaxed text-ink-2">
+                Add them and you're ready to send. Tap one to jump straight to it.
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                {gaps.map((gap) => (
+                  <button
+                    key={gap.key}
+                    type="button"
+                    onClick={() => editFact(gap.key)}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-warn-line bg-surface px-3 text-[13px] font-medium text-warn transition-colors hover:bg-warn-soft active:scale-[0.99]"
+                  >
+                    <Icon name="pen" size={13} />
+                    Add {gap.label.toLowerCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
-          <TextArea
-            label="Add a note"
-            optional
-            value={offerNote}
-            onChange={setOfferNote}
-            placeholder="Anything else you can offer Grab?"
-          />
-          <Field
-            label="Your email"
-            type="email"
-            value={email}
-            onChange={setEmail}
-            placeholder="name@organizer.com"
-          />
-        </StepCard>
+
+          {/* The proposal in prose — the one answer that is not a field, so
+              anything the form never asked about can still be said here. */}
+          <section className="animate-rise space-y-2.5 rounded-card border border-line bg-surface p-3.5 shadow-soft">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[14px] font-medium text-ink">In your own words</h3>
+              {summaryEdited ? (
+                <button
+                  type="button"
+                  onClick={() => setSummaryEdited(false)}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-[12px] font-medium text-ink-3 transition-colors hover:bg-muted-soft hover:text-ink"
+                >
+                  <Icon name="refresh" size={13} />
+                  Use the AI draft
+                </button>
+              ) : (
+                <AiLabel />
+              )}
+            </div>
+            <p className="text-[12px] leading-relaxed text-ink-3">
+              {summaryEdited
+                ? "Your wording — this is what gets sent."
+                : "Written from your PDF. Change anything, or add what the PDF left out."}
+            </p>
+            <label className="block">
+              <span className="sr-only">Your proposal in your own words</span>
+              <textarea
+                value={summaryValue}
+                onChange={(e) => {
+                  setSummaryEdited(true);
+                  setSummaryText(e.target.value);
+                }}
+                rows={7}
+                placeholder="Tell Grab about your event in your own words"
+                className="w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm leading-relaxed text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-brand focus:bg-surface"
+              />
+            </label>
+            <p className="tnum text-right text-[11px] text-ink-4">
+              {summaryValue.trim()
+                ? `${summaryValue.trim().split(/\s+/).length} words`
+                : "Nothing written yet"}
+            </p>
+          </section>
+
+          {/* The facts themselves: read down the page, tap one to correct it. */}
+          {groups.map((group) => (
+            <section
+              key={group.title}
+              className="animate-rise overflow-hidden rounded-card border border-line bg-surface shadow-soft"
+            >
+              <h3 className="flex items-center gap-2 border-b border-line px-3.5 py-2.5 text-[12px] font-medium uppercase tracking-wide text-ink-3">
+                <Icon name={group.icon} size={14} className="text-ink-4" />
+                {group.title}
+              </h3>
+              <div className="divide-y divide-line">
+                {group.facts.map((fact) => (
+                  <FactRow
+                    key={fact.key}
+                    fact={fact}
+                    open={editing === fact.key}
+                    onOpen={() => editFact(fact.key)}
+                    onDone={() => setEditing(null)}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+
+          <p className="flex items-start gap-1.5 px-1 pb-1 text-[11px] leading-relaxed text-ink-4">
+            <AiSpark size={11} />
+            <span>
+              Answers with this mark were read from your PDF by AI, so they can be wrong. Whatever
+              you change here is what gets sent.
+            </span>
+          </p>
+        </div>
       )}
 
       {/* The step's action stays reachable: these steps are longer than a phone. */}
@@ -430,9 +893,25 @@ export default function OrganizerForm({ onSubmitted }: Props) {
           </Button>
         )}
         {isLast ? (
-          <Button block size="lg" icon="send" disabled={!stepDone[3]} onClick={handleSubmit}>
-            Submit proposal
-          </Button>
+          <div className="min-w-0 flex-1">
+            <Button
+              block
+              size="lg"
+              icon="send"
+              disabled={!readyToSend}
+              onClick={handleSubmit}
+              aria-describedby={readyToSend ? undefined : "submit-blocked"}
+            >
+              Submit proposal
+            </Button>
+            {!readyToSend && (
+              <p id="submit-blocked" className="mt-1.5 text-center text-[12px] text-warn">
+                {gaps.length === 1
+                  ? `Add ${gaps[0]!.label.toLowerCase()} first`
+                  : `Add ${gaps.length} missing details first`}
+              </p>
+            )}
+          </div>
         ) : (
           <Button
             block
@@ -441,7 +920,7 @@ export default function OrganizerForm({ onSubmitted }: Props) {
             disabled={!stepDone[step]}
             onClick={() => setStep(step + 1)}
           >
-            {step === 0 ? "Check the details" : "Continue"}
+            {step === 0 ? "Upload my proposal" : "Review the answers"}
           </Button>
         )}
       </div>
@@ -451,6 +930,65 @@ export default function OrganizerForm({ onSubmitted }: Props) {
 
 const toggle = (list: string[], id: string) =>
   list.includes(id) ? list.filter((v) => v !== id) : [...list, id];
+
+/* -------------------------------------------------------------- FactRow
+ * One thing the AI found, as a line you read rather than a field you fill.
+ * Tapping it swaps that line — and only that line — for the control that
+ * corrects it, so the page is a document being proofread, not a form.
+ */
+
+function FactRow({
+  fact,
+  open,
+  onOpen,
+  onDone,
+}: {
+  fact: Fact;
+  open: boolean;
+  onOpen: () => void;
+  onDone: () => void;
+}) {
+  const blank = !fact.optional && !fact.value;
+
+  if (open) {
+    return (
+      <div id={`fact-${fact.key}`} className="space-y-3 bg-brand-soft/40 p-3.5">
+        {fact.control}
+        <Button block icon="check" onClick={onDone}>
+          Done
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      id={`fact-${fact.key}`}
+      type="button"
+      onClick={onOpen}
+      aria-label={`${fact.label}: ${fact.value || "not added yet"}. Edit`}
+      className={cn(
+        "flex min-h-[52px] w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors",
+        blank ? "bg-warn-soft/50 hover:bg-warn-soft" : "hover:bg-muted-soft/50"
+      )}
+    >
+      <span className="w-[34%] shrink-0 text-[12px] text-ink-3">{fact.label}</span>
+      <span className="min-w-0 flex-1 text-[13px]">
+        {fact.value ? (
+          <span className="flex items-start gap-1.5">
+            <span className="min-w-0 whitespace-pre-line break-words text-ink">{fact.value}</span>
+            {fact.ai && <AiSpark size={12} />}
+          </span>
+        ) : fact.optional ? (
+          <span className="text-ink-4">Not added</span>
+        ) : (
+          <span className="font-medium text-warn">Add this</span>
+        )}
+      </span>
+      <Icon name="pen" size={14} className={cn("shrink-0", blank ? "text-warn" : "text-ink-4")} />
+    </button>
+  );
+}
 
 /* ------------------------------------------------------------ StepCard */
 
@@ -516,7 +1054,7 @@ function Select({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className={cn(
-            "w-full appearance-none rounded-xl border bg-surface py-2.5 pl-3 pr-9 text-sm outline-none transition-colors focus:border-brand",
+            "min-h-11 w-full appearance-none rounded-xl border bg-surface py-2.5 pl-3 pr-9 text-sm outline-none transition-colors focus:border-brand",
             missing ? "border-warn bg-warn-soft/40" : "border-line",
             value ? "text-ink" : "text-ink-4"
           )}
@@ -961,7 +1499,7 @@ function Field({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         className={cn(
-          "mt-1.5 w-full rounded-xl border bg-surface px-3 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-brand",
+          "mt-1.5 min-h-11 w-full rounded-xl border bg-surface px-3 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-brand",
           missing ? "border-warn bg-warn-soft/40" : "border-line"
         )}
       />

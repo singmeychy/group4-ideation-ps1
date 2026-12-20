@@ -1,10 +1,22 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { ProposalProvider } from "./context/ProposalContext";
-import RoleSwitcher from "./components/RoleSwitcher";
+import GrabAppLogin from "./components/GrabAppLogin";
+import OrganizerLogin from "./components/OrganizerLogin";
+import PhoneFrame from "./components/PhoneFrame";
+import StaffLogin from "./components/StaffLogin";
+import NoAccess from "./components/NoAccess";
 import OrganizerPage from "./pages/OrganizerPage";
 import StaffPage from "./pages/StaffPage";
 import type { Device, Role } from "./lib/roles";
-import { cn } from "./lib/cn";
+import {
+  accountFor,
+  canOpen,
+  loadSession,
+  pathForRole,
+  portalFromPath,
+  saveSession,
+  type Session,
+} from "./lib/session";
 
 /**
  * A link shared out of the mini app (?view=desktop) should open the portal the
@@ -17,49 +29,120 @@ function deviceFromUrl(): Device {
     : "phone";
 }
 
+/**
+ * Two portals behind one build: the organizer mini app at `/` and the internal
+ * partnership console at `/console`. Each has its own door, and a session only
+ * ever opens the portal it belongs to — there is no switch between them.
+ */
 export default function App() {
-  const [role, setRole] = useState<Role>("organizer");
-  /** Which door the organizer demo comes through: the Grab app, or a browser. */
-  const [device, setDevice] = useState<Device>(deviceFromUrl);
+  /** Which portal this address asks for. */
+  const [portal, setPortal] = useState<Role>(portalFromPath);
+  const [session, setSession] = useState<Session | null>(loadSession);
+  const device = deviceFromUrl();
+
+  // The browser's own Back and Forward move between the two doors.
+  useEffect(() => {
+    const onPop = () => setPortal(portalFromPath());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  function goToPortal(next: Role) {
+    window.history.pushState(null, "", pathForRole(next));
+    setPortal(next);
+  }
+
+  function signIn(role: Role) {
+    const next: Session = { role, account: accountFor(role) };
+    saveSession(next);
+    setSession(next);
+  }
+
+  function signOut() {
+    saveSession(null);
+    setSession(null);
+  }
 
   return (
     <ProposalProvider>
-      <div className="flex h-dvh flex-col bg-canvas">
-        <RoleSwitcher
-          role={role}
-          onChange={setRole}
+      <div className="scroll-quiet h-dvh overflow-y-auto bg-canvas">
+        <Gate
+          portal={portal}
+          session={session}
           device={device}
-          onDeviceChange={setDevice}
+          onSignIn={signIn}
+          onSignOut={signOut}
+          onGoToPortal={goToPortal}
         />
-
-        {/*
-          Both roles stay mounted and the inactive one is hidden, so
-          switching roles mid-demo never loses the screen you were on.
-        */}
-        <main className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
-          <RoleView active={role === "organizer"}>
-            <OrganizerPage device={device} />
-          </RoleView>
-
-          <RoleView active={role === "staff"}>
-            <StaffPage />
-          </RoleView>
-        </main>
       </div>
     </ProposalProvider>
   );
 }
 
-function RoleView({
-  active,
-  children,
+/**
+ * The access check, in one place and on every render: no session shows that
+ * portal's door, the wrong role is refused, and only a matching session gets
+ * the screens behind it.
+ */
+function Gate({
+  portal,
+  session,
+  device,
+  onSignIn,
+  onSignOut,
+  onGoToPortal,
 }: {
-  active: boolean;
-  children: ReactNode;
+  portal: Role;
+  session: Session | null;
+  device: Device;
+  onSignIn: (role: Role) => void;
+  onSignOut: () => void;
+  onGoToPortal: (role: Role) => void;
 }) {
-  return (
-    <div className={cn("h-full", !active && "hidden")} aria-hidden={!active}>
-      {children}
-    </div>
+  if (!session) {
+    if (portal === "staff") {
+      return (
+        <StaffLogin
+          onSignIn={() => onSignIn("staff")}
+          onLeaveConsole={() => onGoToPortal("organizer")}
+        />
+      );
+    }
+
+    /*
+     * Partnership is a mini app, so inside Grab there is nothing of its own to
+     * sign in to: you sign in to the Grab app and the portal opens with that
+     * account. On the web the same portal is its own site, so there it asks.
+     */
+    return device === "phone" ? (
+      <PhoneFrame>
+        <GrabAppLogin
+          onSignIn={() => onSignIn("organizer")}
+          onGoToConsole={() => onGoToPortal("staff")}
+        />
+      </PhoneFrame>
+    ) : (
+      <OrganizerLogin
+        onSignIn={() => onSignIn("organizer")}
+        onGoToConsole={() => onGoToPortal("staff")}
+      />
+    );
+  }
+
+  if (!canOpen(session, portal)) {
+    return (
+      <NoAccess
+        session={session}
+        portal={portal}
+        onGoToMyPortal={() => onGoToPortal(session.role)}
+        onSignOut={onSignOut}
+      />
+    );
+  }
+
+  return portal === "staff" ? (
+    <StaffPage onSignOut={onSignOut} />
+  ) : (
+    <OrganizerPage device={device} onSignOut={onSignOut} />
   );
 }

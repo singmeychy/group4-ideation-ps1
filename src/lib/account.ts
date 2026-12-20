@@ -34,6 +34,9 @@ export const STAFF: Account = {
   role: "Partnership reviewer",
 };
 
+/** The code the Grab app "sends" the organizer when they sign in. */
+export const GRAB_DEMO_OTP = "4821";
+
 /** Only work addresses reach the console. */
 export const STAFF_DOMAIN = "grab.com";
 

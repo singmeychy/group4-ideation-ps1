@@ -10,13 +10,19 @@ import type { Device } from "../lib/roles";
  * screen the way any Grab mini app does. The same portal is a website, so
  * the demo can also show it as the organizer's browser sees it.
  */
-export default function OrganizerPage({ device }: { device: Device }) {
+export default function OrganizerPage({
+  device,
+  onSignOut,
+}: {
+  device: Device;
+  onSignOut: () => void;
+}) {
   const [inPortal, setInPortal] = useState(false);
 
   if (device === "desktop") {
     return (
       <div className="animate-fade h-full">
-        <OrganizerPortal layout="web" />
+        <OrganizerPortal layout="web" onSignOut={onSignOut} />
       </div>
     );
   }
@@ -25,7 +31,7 @@ export default function OrganizerPage({ device }: { device: Device }) {
     <PhoneFrame>
       {inPortal ? (
         <div className="animate-rise h-full">
-          <OrganizerPortal onBackToApp={() => setInPortal(false)} />
+          <OrganizerPortal onBackToApp={() => setInPortal(false)} onSignOut={onSignOut} />
         </div>
       ) : (
         <GrabHome onOpenEvents={() => setInPortal(true)} />

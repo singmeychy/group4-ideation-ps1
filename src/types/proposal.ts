@@ -169,6 +169,12 @@ export interface Proposal {
   /** Sponsorship type the organizer picked, if any. */
   sponsorTier?: SponsorTier;
   attachment: Attachment;
+  /**
+   * The proposal in the organizer's own words. AI drafts it from their
+   * answers; they rewrite it on the review step before sending, so this is
+   * the one field the team can read as prose rather than fields.
+   */
+  summary?: string;
   /** When someone on the team opened the deck — blank means nobody has. */
   deckReadAt?: number;
   status: ProposalStatus;

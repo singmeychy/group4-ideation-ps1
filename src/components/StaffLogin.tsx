@@ -17,7 +17,14 @@ import { cn } from "../lib/cn";
  */
 type Step = "signin" | "code";
 
-export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
+export default function StaffLogin({
+  onSignIn,
+  onLeaveConsole,
+}: {
+  onSignIn: () => void;
+  /** Wrong door: this is the staff console, not the organizer portal. */
+  onLeaveConsole: () => void;
+}) {
   const [step, setStep] = useState<Step>("signin");
   // Every field starts filled with the demo account: signing in is two clicks.
   const [email, setEmail] = useState(STAFF.email);
@@ -185,9 +192,19 @@ export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
           </p>
         </div>
 
-        <p className="mt-3 text-center text-[11px] text-ink-4">
-          Prototype — no real credentials are checked.
-        </p>
+        <div className="mt-3 text-center">
+          <button
+            type="button"
+            onClick={onLeaveConsole}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium text-ink-3 transition-colors hover:bg-muted-soft hover:text-ink"
+          >
+            <Icon name="arrow-left" size={13} />
+            Not Grab staff? Go to the organizer portal
+          </button>
+          <p className="text-[11px] text-ink-4">
+            Prototype — no real credentials are checked.
+          </p>
+        </div>
       </div>
     </div>
   );

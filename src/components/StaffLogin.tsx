@@ -20,9 +20,9 @@ type Step = "signin" | "code";
 
 /** What the console is for, in the order a reviewer works through it. */
 const STAFF_POINTS = [
-  "Review proposals and what they are worth to Grab",
-  "Price an offer and send it to the organizer",
-  "Approve, draft and countersign the agreement",
+  "Review proposals & fit scores",
+  "Build tailored promo offers",
+  "Approve & send agreements",
 ];
 
 export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
@@ -67,26 +67,31 @@ export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
   }
 
   return (
-    <div className="h-full lg:grid lg:grid-cols-[1.05fr_1fr]">
-      <BrandPanel headline="The Partnership team's console." points={STAFF_POINTS} />
+    <div className="h-full lg:grid lg:grid-cols-[1.08fr_1fr]">
+      <BrandPanel
+        badge="Partnership Console"
+        headline="The Partnership team's console."
+        points={STAFF_POINTS}
+        variant="staff"
+      />
 
-      <div className="grid min-h-full place-items-center overflow-y-auto px-4 py-8 sm:py-12">
-        <div className="w-full max-w-[25rem]">
-          <div className="rounded-card border border-line bg-surface p-6 shadow-soft sm:p-7">
-            <div className="flex items-center gap-2.5">
+      <div className="grid min-h-full place-items-center overflow-y-auto px-4 py-8 sm:py-12 lg:bg-surface lg:px-10">
+        <div className="w-full max-w-[24.5rem]">
+          <div className="rounded-card border border-line bg-surface p-6 shadow-soft sm:p-7 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
+            <div className="mb-5 flex items-center gap-2.5 lg:hidden">
               <img src={grabLogo} alt="Grab" className="h-[19px] w-auto shrink-0" />
-              <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10.5px] font-medium uppercase tracking-wide text-brand-dark">
+              <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[10.5px] font-medium uppercase tracking-wide text-brand-dark">
                 Internal
               </span>
             </div>
 
             {step === "signin" ? (
               <>
-                <h1 className="mt-4 text-[19px] font-semibold leading-tight text-ink">
-                  Partnership console
+                <h1 className="text-[22px] font-semibold tracking-tight text-ink sm:text-[24px]">
+                  Sign in to console
                 </h1>
-                <p className="mt-1 text-[13px] leading-snug text-ink-3">
-                  Sign in to review event proposals, offers and agreements.
+                <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-3">
+                  Access internal proposal reviews, offers, and agreements.
                 </p>
 
                 <form onSubmit={submitSignIn} className="mt-5 space-y-3">
@@ -137,10 +142,10 @@ export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
               </>
             ) : (
               <>
-                <h1 className="mt-4 text-[19px] font-semibold leading-tight text-ink">
+                <h1 className="text-[22px] font-semibold tracking-tight text-ink sm:text-[24px]">
                   Two-step verification
                 </h1>
-                <p className="mt-1 text-[13px] leading-snug text-ink-3">
+                <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-3">
                   Enter the {STAFF_DEMO_CODE.length}-digit code from Grab Authenticator for{" "}
                   <span className="break-all font-medium text-ink-2">{email.trim()}</span>.
                 </p>
@@ -189,16 +194,11 @@ export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
               </>
             )}
 
-            <p className="mt-5 flex items-start gap-2 border-t border-line pt-4 text-[11px] leading-snug text-ink-4">
+            <p className="mt-6 flex items-start gap-2 border-t border-line pt-4 text-[11.5px] leading-snug text-ink-4">
               <Icon name="shield" size={13} className="mt-px shrink-0 text-ink-4" />
-              Access is limited to the Partnership team, and every decision is recorded
-              against the reviewer who made it.
+              Internal access · Every approval and offer decision is logged to your reviewer account.
             </p>
           </div>
-
-          <p className="mt-3 text-center text-[11px] text-ink-4">
-            Prototype — no real credentials are checked.
-          </p>
         </div>
       </div>
     </div>

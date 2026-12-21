@@ -37,9 +37,9 @@ import { DIAL_CODE, formatPhone, isPhone } from "../lib/phone";
  */
 /** What an organizer gets out of the portal, in the order they meet it. */
 const ORGANIZER_POINTS = [
-  "Propose an event in a few minutes",
-  "Get a costed offer back from the Partnership team",
-  "Negotiate and sign — all in one place",
+  "Submit your event deck in minutes",
+  "Receive tailored ride-promo offers",
+  "Negotiate and sign digitally",
 ];
 
 type Mode = "signin" | "register";
@@ -175,19 +175,22 @@ export default function OrganizerAuth({
   const working = busy !== null;
 
   return (
-    <div className="h-full lg:grid lg:grid-cols-[1.05fr_1fr]">
+    <div className="h-full lg:grid lg:grid-cols-[1.08fr_1fr]">
       <BrandPanel
+        badge="Event Partner Portal"
         headline="Partner with Grab on your next event."
         points={ORGANIZER_POINTS}
+        variant="organizer"
       />
 
-      <div className="grid min-h-full place-items-center overflow-y-auto px-4 py-8 sm:py-12">
-        <div className="w-full max-w-[25rem]">
-          <div className="rounded-card border border-line bg-surface p-6 shadow-soft sm:p-7">
-            <div className="flex items-center gap-2.5">
+      <div className="grid min-h-full place-items-center overflow-y-auto px-4 py-8 sm:py-12 lg:bg-surface lg:px-10">
+        <div className="w-full max-w-[24.5rem]">
+          <div className="rounded-card border border-line bg-surface p-6 shadow-soft sm:p-7 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
+            {/* Compact brand lockup on mobile where the left panel is hidden */}
+            <div className="mb-5 flex items-center gap-2.5 lg:hidden">
               <img src={grabLogo} alt="Grab" className="h-[19px] w-auto shrink-0" />
-              <span className="rounded-full bg-muted-soft px-2 py-0.5 text-[10.5px] font-medium uppercase tracking-wide text-ink-3">
-                Partnership
+              <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[10.5px] font-medium uppercase tracking-wide text-brand-dark">
+                Event Partner Portal
               </span>
             </div>
 
@@ -212,12 +215,13 @@ export default function OrganizerAuth({
               />
             ) : (
               <>
-                <h1 className="mt-4 text-[19px] font-semibold leading-tight text-ink">
-                  Event Partner Portal
+                <h1 className="text-[22px] font-semibold tracking-tight text-ink sm:text-[24px]">
+                  {mode === "signin" ? "Welcome back" : "Create partner account"}
                 </h1>
-                <p className="mt-1 text-[13px] leading-snug text-ink-3">
-                  Propose a partnership with Grab, get an offer and sign — all in one
-                  place.
+                <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-3">
+                  {mode === "signin"
+                    ? "Sign in to submit proposals, review offers, and sign agreements."
+                    : "Set up your organizer profile to propose an event partnership."}
                 </p>
 
                 {/* One tab bar: most people arrive having picked the wrong half. */}
@@ -237,7 +241,7 @@ export default function OrganizerAuth({
                         disabled={working}
                         onClick={() => switchTo(m.id)}
                         className={cn(
-                          "min-h-11 flex-1 rounded-lg text-[13px] font-medium transition-colors",
+                          "min-h-10 flex-1 rounded-lg text-[13px] font-medium transition-all",
                           on
                             ? "bg-surface text-ink shadow-soft"
                             : "text-ink-3 hover:text-ink"
@@ -255,7 +259,7 @@ export default function OrganizerAuth({
                   type="button"
                   onClick={continueWithGoogle}
                   disabled={working}
-                  className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2.5 rounded-[10px] border border-line bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-ink-4 disabled:text-ink-4 disabled:hover:border-line"
+                  className="mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2.5 rounded-[10px] border border-line bg-surface px-4 text-sm font-medium text-ink shadow-soft transition-colors hover:border-ink-4 hover:bg-canvas/50 disabled:text-ink-4 disabled:hover:border-line"
                 >
                   <GoogleMark />
                   {busy === "google" ? "Opening Google…" : "Continue with Google"}
@@ -263,11 +267,11 @@ export default function OrganizerAuth({
 
                 <div className="my-4 flex items-center gap-3">
                   <span className="h-px flex-1 bg-line" />
-                  <span className="text-[11px] uppercase tracking-wide text-ink-4">or</span>
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-ink-4">or</span>
                   <span className="h-px flex-1 bg-line" />
                 </div>
 
-                <form onSubmit={submitDetails} className="space-y-3">
+                <form onSubmit={submitDetails} className="space-y-3.5">
                   {mode === "register" && (
                     <>
                       <Field label="Your name" icon="users">
@@ -298,7 +302,11 @@ export default function OrganizerAuth({
                     </>
                   )}
 
-                  <Field label="Mobile number" icon="phone">
+                  <Field
+                    label="Mobile number"
+                    hint={`Texts a ${ORGANIZER_DEMO_CODE.length}-digit code`}
+                    icon="phone"
+                  >
                     <input
                       type="tel"
                       value={phone}
@@ -315,34 +323,24 @@ export default function OrganizerAuth({
 
                   <ErrorNote error={error} />
 
-                  <Button type="submit" block size="lg" disabled={working}>
+                  <Button type="submit" block size="lg" disabled={working} className="mt-1">
                     {busy === "sending"
                       ? "Sending code…"
                       : mode === "signin"
-                        ? "Sign in"
+                        ? "Continue with SMS"
                         : "Create account"}
                   </Button>
-
-                  <p className="text-center text-[11px] leading-snug text-ink-4">
-                    We'll text a {ORGANIZER_DEMO_CODE.length}-digit code to this number.
-                  </p>
                 </form>
               </>
             )}
 
-            <p className="mt-5 flex items-start gap-2 border-t border-line pt-4 text-[11px] leading-snug text-ink-4">
-              <Icon name="shield" size={13} className="mt-px shrink-0 text-ink-4" />
+            <p className="mt-6 flex items-center gap-2 border-t border-line pt-4 text-[11.5px] leading-snug text-ink-4">
+              <Icon name="shield" size={13} className="shrink-0 text-ink-4" />
               {step === "code"
-                ? "Your number signs you in and is how Grab replies — it is never shown to anyone else."
-                : mode === "signin"
-                  ? "This portal shows your own proposals only."
-                  : "Creating an account does not commit you to anything — Grab only sees a proposal once you submit one."}
+                ? "Your number signs you in and is never shared publicly."
+                : "Operated by EventDesk · Private to your organization"}
             </p>
           </div>
-
-          <p className="mt-3 text-center text-[11px] text-ink-4">
-            Prototype — no real credentials are checked.
-          </p>
         </div>
       </div>
     </div>
@@ -380,10 +378,10 @@ function CodeStep({
 }) {
   return (
     <>
-      <h1 className="mt-4 text-[19px] font-semibold leading-tight text-ink">
+      <h1 className="text-[22px] font-semibold tracking-tight text-ink sm:text-[24px]">
         Enter the code
       </h1>
-      <p className="mt-1 text-[13px] leading-snug text-ink-3">
+      <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-3">
         We sent a {ORGANIZER_DEMO_CODE.length}-digit code to{" "}
         <span className="tnum font-medium text-ink-2">{phone}</span>.
       </p>
@@ -469,16 +467,21 @@ function GoogleMark() {
 /** A labelled box with the icon sitting inside it, on the left. */
 function Field({
   label,
+  hint,
   icon,
   children,
 }: {
   label: string;
+  hint?: string;
   icon: IconName;
   children: ReactNode;
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[12px] font-medium text-ink-2">{label}</span>
+      <span className="mb-1.5 flex items-baseline justify-between gap-2">
+        <span className="text-[12px] font-medium text-ink-2">{label}</span>
+        {hint && <span className="text-[11px] text-ink-4">{hint}</span>}
+      </span>
       <span className="relative block">
         <Icon
           name={icon}

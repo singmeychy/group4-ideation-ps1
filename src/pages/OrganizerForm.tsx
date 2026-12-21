@@ -3,7 +3,7 @@ import { useProposals } from "../context/proposalStore";
 import { SPONSOR_TIERS, type PartnerKind, type Proposal, type SponsorTier } from "../types/proposal";
 import { BOOTH_SPOTS, PARTNER_KINDS, VISIBILITY_LABELS, suggestedCodes } from "../lib/partner";
 import Icon, { type IconName } from "../components/Icon";
-import { AiLabel, AiSpark, Button } from "../components/ui";
+import { AiLabel, Button } from "../components/ui";
 import { cn } from "../lib/cn";
 import { eventDays, formatDates, isoFromToday } from "../lib/dates";
 
@@ -49,36 +49,50 @@ const visibilityOptions: Option[] = Object.entries(VISIBILITY_LABELS).map(([id, 
 
 const boothOptions: Option[] = Object.keys(BOOTH_SPOTS).map((id) => ({ id, label: id }));
 
-const STEPS = ["What to include", "Upload", "Review & submit"];
+const STEPS: { label: string; hint: string }[] = [
+  { label: "What to include", hint: "5 quick essentials" },
+  { label: "Upload", hint: "EventDesk AI" },
+  { label: "Review & submit", hint: "Verify & send" },
+];
 
 /** What a proposal PDF should cover, and what the AI pulls out of each part. */
-const CHECKLIST: { icon: IconName; title: string; detail: string }[] = [
+const CHECKLIST: { icon: IconName; title: string; detail: string; tags: string[] }[] = [
   {
     icon: "calendar",
     title: "The event itself",
-    detail: "Name, what kind of event it is, the dates and the venue.",
+    detail: "Basic overview so Grab knows what you're running.",
+    tags: ["Name", "Type", "Dates", "Venue"],
   },
   {
     icon: "users",
     title: "Who is coming",
-    detail: "Roughly how many guests, and who they are — students, families, staff.",
+    detail: "Expected turnout and attendee profile.",
+    tags: ["Guest count", "Audience"],
   },
   {
     icon: "ticket",
     title: "What you need from Grab",
-    detail: "Promo codes, a pickup point, cash sponsorship — and how guests would use it.",
+    detail: "How Grab can support your guests on event day.",
+    tags: ["Promo codes", "Pickup point", "Sponsorship"],
   },
   {
     icon: "handshake",
     title: "What Grab gets back",
-    detail: "A booth, your logo on materials, a banner, a stage mention, a social post.",
+    detail: "Brand presence and visibility at your event.",
+    tags: ["Booth", "Logo", "Banners", "Mentions"],
   },
   {
     icon: "mail",
     title: "Who to reply to",
-    detail: "A contact name and email, so the team can come back to you.",
+    detail: "Organizer contact details for follow-ups.",
+    tags: ["Contact name", "Email"],
   },
 ];
+
+const formatBytes = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
 /**
  * What "reading" the PDF finds. A stand-in for document extraction: the
@@ -214,6 +228,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
   const [email, setEmail] = useState(accountEmail === "—" ? "" : accountEmail);
   /** The real file, so the Grab team opens the document, not just its name. */
   const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [reading, setReading] = useState(false);
   /**
    * The proposal in prose. AI keeps it in step with the answers until the
@@ -311,6 +326,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
 
   function pickFile(f: File | null) {
     if (!f) return;
+    if (f.type && f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) return;
     setFile(f);
     // A second upload swaps the document but keeps answers already checked.
     if (!extracted) setReading(true);
@@ -663,29 +679,59 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
         <StepCard
           icon="clipboard"
           title="What your proposal should cover"
-          blurb="Check your PDF says these five things. AI reads them straight out of it, so the more it covers, the less you type."
+          blurb="Check that your PDF covers these five essentials. AI extracts them automatically, so the more it includes, the less you need to type."
         >
-          <ul className="space-y-2 border-t border-line pt-3 @2xl:grid @2xl:grid-cols-2 @2xl:gap-x-5 @2xl:gap-y-2.5 @2xl:space-y-0 @4xl:grid-cols-3">
-            {CHECKLIST.map((item) => (
-              <li key={item.title} className="flex items-start gap-2.5">
-                <span className="mt-px grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-soft/70 text-brand-dark">
-                  <Icon name={item.icon} size={15} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[13px] font-medium leading-snug text-ink">{item.title}</p>
-                  <p className="text-[12px] leading-relaxed text-ink-3">
-                    {item.detail}
-                  </p>
+          <div className="grid gap-3 border-t border-line pt-4 @xl:grid-cols-2 @3xl:grid-cols-3">
+            {CHECKLIST.map((item, idx) => (
+              <div
+                key={item.title}
+                className="flex flex-col rounded-xl border border-line bg-canvas/55 p-3.5 transition-colors hover:border-brand-line/80 hover:bg-surface"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-dark">
+                    <Icon name={item.icon} size={17} />
+                  </span>
+                  <span className="tnum rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-4 ring-1 ring-line">
+                    0{idx + 1}
+                  </span>
                 </div>
-              </li>
+                <p className="mt-3 text-[13.5px] font-semibold leading-snug text-ink">
+                  {item.title}
+                </p>
+                <p className="mt-1 text-[12px] leading-relaxed text-ink-3">
+                  {item.detail}
+                </p>
+                <div className="mt-auto flex flex-wrap gap-1.5 pt-3">
+                  {item.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-2"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              </div>
             ))}
-          </ul>
-          <div className="flex items-start gap-2.5 rounded-xl bg-canvas px-3 py-2.5">
-            <Icon name="info" size={15} className="mt-0.5 shrink-0 text-ink-4" />
-            <p className="text-[12px] leading-relaxed text-ink-2">
-              Missing a few of these? Upload it anyway — anything the AI cannot find is flagged on
-              the next screen for you to fill in by hand.
-            </p>
+
+            {/* Sixth tile balances the 2x3 and 3x2 grid while reassuring organizers. */}
+            <div className="flex flex-col justify-between rounded-xl border border-dashed border-brand-line bg-brand-soft/45 p-3.5">
+              <div>
+                <span className="grid h-9 w-9 place-items-center rounded-xl bg-surface text-brand shadow-soft">
+                  <Icon name="sparkle" size={17} />
+                </span>
+                <p className="mt-3 text-[13.5px] font-semibold leading-snug text-ink">
+                  Missing a few details?
+                </p>
+                <p className="mt-1 text-[12px] leading-relaxed text-ink-2">
+                  Upload what you have anyway — AI flags any missing fields on Step 3 so you can fill them in seconds.
+                </p>
+              </div>
+              <p className="mt-3 flex items-center gap-1.5 text-[11.5px] font-medium text-brand-dark">
+                <Icon name="check-circle" size={13} />
+                Nothing is sent until you submit
+              </p>
+            </div>
           </div>
         </StepCard>
       )}
@@ -693,65 +739,95 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
       {step === 1 && (
         <StepCard
           icon="upload"
-          title="Upload your proposal — AI fills in the rest"
-          blurb="Drop in the PDF you already wrote. Nothing is sent to Grab until you press submit."
+          title="Upload your proposal PDF"
+          blurb="Drag and drop the deck you already prepared. We will pre-fill the application for you to review."
         >
           {/* The drop zone is the step; "how this works" is a note beside
               it once there is room, and above it when there is not. */}
-          <div className="space-y-3 @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_15rem] @2xl:items-start @2xl:gap-3 @2xl:space-y-0 @4xl:grid-cols-[minmax(0,1fr)_19rem]">
-            <div className="rounded-xl border border-brand-line bg-brand-soft p-3.5 @2xl:col-start-2 @2xl:row-start-1">
-              <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-ink">
-                How this works
-                <AiLabel />
+          <div className="space-y-3 border-t border-line pt-4 @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_17rem] @2xl:items-stretch @2xl:gap-4 @2xl:space-y-0 @4xl:grid-cols-[minmax(0,1fr)_19rem]">
+            <div className="flex flex-col justify-between rounded-xl border border-brand-line bg-brand-soft/70 p-4 @2xl:col-start-2 @2xl:row-start-1">
+              <div>
+                <p className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-ink">
+                  How this works
+                  <AiLabel />
+                </p>
+                <ol className="mt-3 space-y-2.5 text-[12px] leading-relaxed text-ink-2">
+                  {[
+                    "EventDesk AI reads your PDF and fills out the key event fields.",
+                    "You review every answer and edit anything it missed.",
+                    "Missing details are highlighted clearly before you send.",
+                  ].map((line, i) => (
+                    <li key={line} className="flex items-start gap-2.5">
+                      <span className="tnum mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full bg-surface text-[11px] font-semibold text-brand-dark shadow-soft">
+                        {i + 1}
+                      </span>
+                      <span>{line}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+              <p className="mt-4 flex items-center gap-1.5 border-t border-brand-line/70 pt-3 text-[11px] text-ink-3">
+                <Icon name="lock" size={12} className="shrink-0 text-brand-dark" />
+                Draft stays private until Step 3
               </p>
-              <ol className="mt-2 space-y-1.5 text-[12px] leading-relaxed text-ink-2">
-                {[
-                  "AI reads your PDF and answers the form for you.",
-                  "You review every answer and fix anything it got wrong.",
-                  "Whatever it could not find is flagged for you to add.",
-                ].map((line, i) => (
-                  <li key={line} className="flex gap-2">
-                    <span className="tnum mt-px grid h-4 w-4 shrink-0 place-items-center rounded-full bg-surface text-[10px] font-semibold text-brand-dark">
-                      {i + 1}
-                    </span>
-                    <span>{line}</span>
-                  </li>
-                ))}
-              </ol>
             </div>
             {reading ? (
-              <div className="rounded-xl border border-line bg-canvas p-4">
-                <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
+              <div className="flex flex-col justify-center rounded-xl border border-brand-line bg-brand-soft/35 p-6">
+                <p className="flex items-center gap-2.5 text-[14px] font-semibold text-ink">
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
                   Reading your proposal…
                 </p>
                 <p className="mt-1 truncate text-[12px] text-ink-3">{file?.name}</p>
-                <div className="mt-3 space-y-2">
+                <div className="mt-4 space-y-2.5">
                   {[92, 76, 84, 60].map((w) => (
-                    <div key={w} className="h-2.5 rounded bg-muted-soft" style={{ width: `${w}%` }} />
+                    <div key={w} className="h-2.5 animate-pulse rounded-full bg-brand-line/70" style={{ width: `${w}%` }} />
                   ))}
                 </div>
               </div>
             ) : (
               <label
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragging(false);
+                  pickFile(e.dataTransfer.files?.[0] ?? null);
+                }}
                 className={cn(
-                  "flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
-                  file ? "border-brand-line bg-brand-soft" : "border-line hover:border-brand-line hover:bg-brand-soft/40"
+                  "flex min-h-[220px] cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed px-5 py-8 text-center transition-all",
+                  dragging
+                    ? "border-brand bg-brand-soft"
+                    : file
+                      ? "border-brand-line bg-brand-soft/75"
+                      : "border-line bg-canvas/50 hover:border-brand-line hover:bg-brand-soft/35"
                 )}
               >
-                <span className="grid h-12 w-12 place-items-center rounded-full bg-surface text-brand shadow-soft">
+                <span className="grid h-12 w-12 place-items-center rounded-2xl bg-surface text-brand shadow-soft">
                   <Icon name={file ? "check-circle" : "upload"} size={22} />
                 </span>
-                <span className="text-[14px] font-medium text-ink">
-                  {file ? file.name : "Choose your proposal PDF"}
-                </span>
-                <span className="text-[12px] text-ink-3">
-                  {file
-                    ? "Read by AI — your answers are kept if you change the file"
-                    : "PDF, up to 10 MB. AI reads it; you review the answers next."}
-                </span>
-                <span className="mt-1 inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white">
-                  {file ? "Change file" : "Browse"}
+                <div className="max-w-sm">
+                  <p className="text-[14px] font-semibold text-ink">
+                    {file ? file.name : "Drop your proposal PDF here"}
+                  </p>
+                  <p className="mt-1 text-[12px] leading-relaxed text-ink-3">
+                    {file
+                      ? `${formatBytes(file.size)} · Ready — your reviewed answers stay intact if you swap files`
+                      : "or click to browse from your computer (PDF up to 10 MB)"}
+                  </p>
+                </div>
+                <span
+                  className={cn(
+                    "mt-1 inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-[13px] font-medium transition-colors",
+                    file
+                      ? "border border-brand-line bg-surface text-brand-dark hover:bg-brand-soft"
+                      : "bg-brand text-white hover:bg-brand-dark"
+                  )}
+                >
+                  <Icon name={file ? "refresh" : "file"} size={14} />
+                  {file ? "Replace PDF" : "Choose PDF file"}
                 </span>
                 <input
                   type="file"
@@ -778,9 +854,8 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[14px] font-medium text-ink">{file?.name}</p>
-                <p className="flex items-center gap-1.5 text-[12px] text-ink-3">
-                  <AiSpark size={11} />
-                  {extracted ? `${extracted.filled} answers read from it` : "Attached"}
+                <p className="text-[12px] text-ink-3">
+                  {extracted ? `${extracted.filled} fields extracted by EventDesk AI` : "Attached"}
                 </p>
               </div>
               <Button variant="secondary" icon="refresh" onClick={() => setStep(1)}>
@@ -829,7 +904,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-[12px] font-medium text-ink-3 transition-colors hover:bg-muted-soft hover:text-ink"
                 >
                   <Icon name="refresh" size={13} />
-                  Use the AI draft
+                  Use EventDesk AI draft
                 </button>
               ) : (
                 <AiLabel />
@@ -838,7 +913,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
             <p className="text-[12px] leading-relaxed text-ink-3">
               {summaryEdited
                 ? "Your wording — this is what gets sent."
-                : "Written from your PDF. Change anything, or add what the PDF left out."}
+                : "Drafted from your PDF by EventDesk AI. Edit anything or add extra context."}
             </p>
             <label className="block">
               <span className="sr-only">Your proposal in your own words</span>
@@ -888,12 +963,8 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
           ))}
           </div>
 
-          <p className="flex items-start gap-1.5 px-1 pb-1 text-[11px] leading-relaxed text-ink-4">
-            <AiSpark size={11} />
-            <span>
-              Answers with this mark were read from your PDF by AI, so they can be wrong. Whatever
-              you change here is what gets sent.
-            </span>
+          <p className="px-1 pb-1 text-[11px] leading-relaxed text-ink-4">
+            Fields extracted from your PDF are ready to edit — please review them before submitting.
           </p>
         </div>
       )}
@@ -909,12 +980,19 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
         sizes to its label and sits at the end of the row, because a button as
         wide as the form reads as a banner rather than a thing to press.
       */}
-      <div className="flex items-start gap-2 sm:justify-end">
-        {step > 0 && (
-          <Button variant="secondary" size="lg" icon="arrow-left" onClick={() => setStep(step - 1)}>
-            Back
-          </Button>
-        )}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 shadow-soft">
+        <div className="flex items-center gap-2">
+          {step > 0 ? (
+            <Button variant="secondary" size="md" icon="arrow-left" onClick={() => setStep(step - 1)}>
+              Back
+            </Button>
+          ) : (
+            <p className="hidden items-center gap-1.5 text-[12px] text-ink-3 sm:flex">
+              <Icon name="file" size={14} className="text-ink-4" />
+              Format: PDF up to 10 MB · Takes ~2 minutes
+            </p>
+          )}
+        </div>
         {isLast ? (
           <div className="min-w-0 flex-1 sm:flex-none">
             <Button
@@ -924,11 +1002,12 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
               disabled={!readyToSend}
               onClick={handleSubmit}
               aria-describedby={readyToSend ? undefined : "submit-blocked"}
+              className="sm:w-auto sm:px-7"
             >
               Submit proposal
             </Button>
             {!readyToSend && (
-              <p id="submit-blocked" className="mt-1.5 text-center text-[12px] text-warn">
+              <p id="submit-blocked" className="mt-1.5 text-center text-[12px] text-warn sm:text-right">
                 {gaps.length === 1
                   ? `Add ${gaps[0]!.label.toLowerCase()} first`
                   : `Add ${gaps.length} missing details first`}
@@ -982,63 +1061,68 @@ function StepTimeline({
   onGo: (next: number) => void;
 }) {
   return (
-    <ol className="flex items-center gap-2 @lg:gap-3">
-      {STEPS.map((label, i) => {
-        const done = i < step && stepDone[i];
-        const here = i === step;
-        const back = i < step;
+    <div className="rounded-card border border-line bg-surface px-3.5 py-2.5 shadow-soft sm:px-4">
+      <ol className="flex items-center gap-2 @lg:gap-3">
+        {STEPS.map((s, i) => {
+          const done = i < step && stepDone[i];
+          const here = i === step;
+          const back = i < step;
 
-        return (
-          <Fragment key={label}>
-            {i > 0 && (
-              <li
-                aria-hidden
-                className={cn(
-                  "h-px min-w-4 flex-1 transition-colors",
-                  i <= step ? "bg-brand/40" : "bg-line"
-                )}
-              />
-            )}
-            <li className="min-w-0 shrink-0">
-              <button
-                type="button"
-                disabled={!back}
-                onClick={() => onGo(i)}
-                aria-current={here ? "step" : undefined}
-                aria-label={`Step ${i + 1} of ${STEPS.length}: ${label}`}
-                className={cn(
-                  "flex min-w-0 items-center gap-2 rounded-full py-1 pr-1 transition-opacity",
-                  back ? "hover:opacity-70" : "cursor-default"
-                )}
-              >
-                <span
+          return (
+            <Fragment key={s.label}>
+              {i > 0 && (
+                <li
+                  aria-hidden
                   className={cn(
-                    "tnum grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full text-[12px] font-semibold transition-colors",
-                    here
-                      ? "bg-brand text-white"
-                      : done
-                        ? "bg-brand-soft text-brand-dark"
-                        : "border border-line bg-surface text-ink-4"
+                    "h-0.5 min-w-4 flex-1 rounded-full transition-colors",
+                    i <= step ? "bg-brand/50" : "bg-line"
+                  )}
+                />
+              )}
+              <li className="min-w-0 shrink-0">
+                <button
+                  type="button"
+                  disabled={!back}
+                  onClick={() => onGo(i)}
+                  aria-current={here ? "step" : undefined}
+                  aria-label={`Step ${i + 1} of ${STEPS.length}: ${s.label}`}
+                  className={cn(
+                    "flex min-w-0 items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition-colors",
+                    back ? "hover:bg-canvas" : "cursor-default"
                   )}
                 >
-                  {done ? <Icon name="check" size={13} /> : i + 1}
-                </span>
-                <span
-                  className={cn(
-                    "min-w-0 truncate text-[13px]",
-                    here ? "inline font-semibold text-ink" : "hidden @lg:inline",
-                    done && "text-ink-2",
-                    !done && !here && "text-ink-4"
-                  )}
-                >
-                  {label}
-                </span>
-              </button>
-            </li>
-          </Fragment>
-        );
-      })}
-    </ol>
+                  <span
+                    className={cn(
+                      "tnum grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12px] font-semibold transition-colors",
+                      here
+                        ? "bg-brand text-white shadow-soft"
+                        : done
+                          ? "bg-brand-soft text-brand-dark"
+                          : "border border-line bg-canvas text-ink-4"
+                    )}
+                  >
+                    {done ? <Icon name="check" size={14} /> : i + 1}
+                  </span>
+                  <span className={cn("min-w-0", here ? "block" : "hidden @lg:block")}>
+                    <span
+                      className={cn(
+                        "block truncate text-[13px] leading-tight",
+                        here ? "font-semibold text-ink" : done ? "font-medium text-ink-2" : "text-ink-4"
+                      )}
+                    >
+                      {s.label}
+                    </span>
+                    <span className="hidden truncate text-[11px] text-ink-4 @2xl:block">
+                      {s.hint}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            </Fragment>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 
@@ -1089,10 +1173,7 @@ function FactRow({
       <span className="w-[34%] shrink-0 text-[12px] text-ink-3">{fact.label}</span>
       <span className="min-w-0 flex-1 text-[13px]">
         {fact.value ? (
-          <span className="flex items-start gap-1.5">
-            <span className="min-w-0 whitespace-pre-line break-words text-ink">{fact.value}</span>
-            {fact.ai && <AiSpark size={12} />}
-          </span>
+          <span className="block whitespace-pre-line break-words text-ink">{fact.value}</span>
         ) : fact.optional ? (
           <span className="text-ink-4">Not added</span>
         ) : (
@@ -1108,26 +1189,31 @@ function FactRow({
 
 function StepCard({
   icon,
+  badge,
   title,
   blurb,
   children,
 }: {
   icon: IconName;
+  badge?: ReactNode;
   title: string;
   /** Optional one-liner under the title. */
   blurb?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="animate-rise space-y-3 rounded-card border border-line bg-surface p-4 shadow-soft">
-      <div className="flex items-start gap-2.5">
-        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-brand">
-          <Icon name={icon} size={16} />
+    <section className="animate-rise space-y-4 rounded-card border border-line bg-surface p-4 shadow-soft sm:p-5">
+      <div className="flex items-start gap-3">
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
+          <Icon name={icon} size={18} />
         </div>
-        <div className="min-w-0 pt-0.5">
-          <h3 className="text-[15px] font-medium leading-tight text-ink">{title}</h3>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-[16px] font-semibold leading-tight text-ink">{title}</h3>
+            {badge}
+          </div>
           {blurb && (
-            <p className="mt-1 text-[12px] leading-relaxed text-ink-3">{blurb}</p>
+            <p className="mt-1 text-[13px] leading-relaxed text-ink-3">{blurb}</p>
           )}
         </div>
       </div>

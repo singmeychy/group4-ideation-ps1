@@ -254,7 +254,7 @@ export function DraftCard({
       {stale && (
         <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-warn-soft px-2.5 py-1.5 text-[12px] text-warn">
           <Icon name="info" size={12} className="shrink-0" />
-          You changed the offer after editing this text — Regenerate to bring it in line.
+          You updated the offer terms after editing this message — click Regenerate to sync.
         </p>
       )}
 

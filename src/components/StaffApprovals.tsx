@@ -39,7 +39,7 @@ export default function StaffApprovals({
           <p className="min-w-0 flex-1 text-[13px] text-ink-2">
             <span className="font-medium">{just.name}</span>{" "}
             {just.approved
-              ? "approved — the AI drafted the agreement from the standard template."
+              ? "approved — EventDesk AI drafted the agreement from the standard template."
               : "sent back to review."}
           </p>
           {just.approved && (

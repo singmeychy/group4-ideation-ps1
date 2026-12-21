@@ -131,6 +131,8 @@ export interface Agreement {
   signedAt?: number;
   /** The full name the organizer typed to sign. */
   signedBy?: string;
+  /** The agreement document staff uploaded. */
+  file?: Attachment;
 }
 
 /** What actually happened, entered by staff after a signed event. */

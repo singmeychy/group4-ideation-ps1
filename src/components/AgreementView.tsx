@@ -26,6 +26,27 @@ export default function AgreementView({
         <SignedBadge agreement={agreement} />
       </header>
 
+      {agreement.file ? (
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-line p-3">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted-soft text-ink-3">
+            <Icon name="file" size={17} />
+          </span>
+          <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">
+            {agreement.file.name}
+          </p>
+          {agreement.file.url && (
+            <a
+              href={agreement.file.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-medium text-white transition-colors hover:bg-brand-dark"
+            >
+              <Icon name="external" size={15} />
+              Open
+            </a>
+          )}
+        </div>
+      ) : (
       <div className="mt-4 space-y-4">
         {agreement.sections.map((s) => (
           <section key={s.id}>
@@ -34,6 +55,7 @@ export default function AgreementView({
           </section>
         ))}
       </div>
+      )}
 
       {agreement.signedAt && (
         <footer className="mt-6 flex flex-wrap items-center gap-3 rounded-xl border border-brand-line bg-brand-soft px-4 py-3">

@@ -41,6 +41,7 @@ export const STAFF_DOMAIN = "grab.com";
 /** The credentials the demo accepts, filled in so no demo stalls at the door. */
 export const DEMO_PASSWORD = "grab1234";
 export const STAFF_DEMO_CODE = "12345";
+export const ORGANIZER_DEMO_PASSWORD = "partner1234";
 
 /**
  * The organizer signs in by mobile number and a texted code — no password at

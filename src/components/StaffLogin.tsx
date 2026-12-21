@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import Icon from "./Icon";
+import Icon, { type IconName } from "./Icon";
 import { Button } from "./ui";
 import { DEMO_PASSWORD, STAFF, STAFF_DEMO_CODE, STAFF_DOMAIN } from "../lib/account";
 import { inputClass } from "../lib/styles";
@@ -206,13 +206,13 @@ export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
 }
 
 /** A labelled box with the icon sitting inside it, on the left. */
-function Field({
+export function Field({
   label,
   icon,
   children,
 }: {
   label: string;
-  icon: "mail" | "lock";
+  icon: IconName;
   children: React.ReactNode;
 }) {
   return (
@@ -230,7 +230,7 @@ function Field({
   );
 }
 
-function ErrorNote({ error }: { error: string | null }) {
+export function ErrorNote({ error }: { error: string | null }) {
   if (!error) return null;
   return (
     <p

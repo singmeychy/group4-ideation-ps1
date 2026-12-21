@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { ProposalProvider } from "./context/ProposalContext";
-import GrabAppLogin from "./components/GrabAppLogin";
-import OrganizerLogin from "./components/OrganizerLogin";
-import PhoneFrame from "./components/PhoneFrame";
+import OrganizerAuth from "./components/OrganizerAuth";
 import StaffLogin from "./components/StaffLogin";
 import NoAccess from "./components/NoAccess";
-import OrganizerPage from "./pages/OrganizerPage";
+import OrganizerPortal from "./components/OrganizerPortal";
 import StaffPage from "./pages/StaffPage";
-import type { Device, Role } from "./lib/roles";
+import type { Account } from "./lib/account";
+import type { Role } from "./lib/roles";
 import {
   accountFor,
   canOpen,
@@ -19,26 +18,21 @@ import {
 } from "./lib/session";
 
 /**
- * A link shared out of the mini app (?view=desktop) should open the portal the
- * way a computer would show it, not the phone mockup.
- */
-function deviceFromUrl(): Device {
-  if (typeof window === "undefined") return "phone";
-  return new URLSearchParams(window.location.search).get("view") === "desktop"
-    ? "desktop"
-    : "phone";
-}
-
-/**
- * Two portals behind one build: the organizer mini app at `/` and the internal
- * partnership console at `/console`. Each has its own door, and a session only
- * ever opens the portal it belongs to — there is no switch between them.
+ * Two portals behind one build, told apart by the address:
+ *
+ *   /        the organizer's Event Partner Portal
+ *   /admin   the internal partnership admin console
+ *
+ * Each address shows its own sign-in and nothing else — no screen offers a
+ * way across — and a session only ever opens the portal it belongs to.
+ *
+ * The organizer portal is a responsive web app, built to be embedded in the
+ * Grab app later as a mini app; nothing here simulates the Grab app itself.
  */
 export default function App() {
   /** Which portal this address asks for. */
   const [portal, setPortal] = useState<Role>(portalFromPath);
   const [session, setSession] = useState<Session | null>(loadSession);
-  const device = deviceFromUrl();
 
   // The browser's own Back and Forward move between the two doors.
   useEffect(() => {
@@ -52,8 +46,9 @@ export default function App() {
     setPortal(next);
   }
 
-  function signIn(role: Role) {
-    const next: Session = { role, account: accountFor(role) };
+  /** An organizer brings their own account; the console's reviewer is fixed. */
+  function signIn(role: Role, account?: Account) {
+    const next: Session = { role, account: account ?? accountFor(role) };
     saveSession(next);
     setSession(next);
   }
@@ -65,11 +60,10 @@ export default function App() {
 
   return (
     <ProposalProvider>
-      <div className="scroll-quiet h-dvh overflow-y-auto bg-canvas">
+      <div className="h-dvh bg-canvas">
         <Gate
           portal={portal}
           session={session}
-          device={device}
           onSignIn={signIn}
           onSignOut={signOut}
           onGoToPortal={goToPortal}
@@ -87,45 +81,22 @@ export default function App() {
 function Gate({
   portal,
   session,
-  device,
   onSignIn,
   onSignOut,
   onGoToPortal,
 }: {
   portal: Role;
   session: Session | null;
-  device: Device;
-  onSignIn: (role: Role) => void;
+  onSignIn: (role: Role, account?: Account) => void;
   onSignOut: () => void;
   onGoToPortal: (role: Role) => void;
 }) {
+  // The address alone decides which sign-in you are shown.
   if (!session) {
-    if (portal === "staff") {
-      return (
-        <StaffLogin
-          onSignIn={() => onSignIn("staff")}
-          onLeaveConsole={() => onGoToPortal("organizer")}
-        />
-      );
-    }
-
-    /*
-     * Partnership is a mini app, so inside Grab there is nothing of its own to
-     * sign in to: you sign in to the Grab app and the portal opens with that
-     * account. On the web the same portal is its own site, so there it asks.
-     */
-    return device === "phone" ? (
-      <PhoneFrame>
-        <GrabAppLogin
-          onSignIn={() => onSignIn("organizer")}
-          onGoToConsole={() => onGoToPortal("staff")}
-        />
-      </PhoneFrame>
+    return portal === "staff" ? (
+      <StaffLogin onSignIn={() => onSignIn("staff")} />
     ) : (
-      <OrganizerLogin
-        onSignIn={() => onSignIn("organizer")}
-        onGoToConsole={() => onGoToPortal("staff")}
-      />
+      <OrganizerAuth onSignIn={(account) => onSignIn("organizer", account)} />
     );
   }
 
@@ -143,6 +114,8 @@ function Gate({
   return portal === "staff" ? (
     <StaffPage onSignOut={onSignOut} />
   ) : (
-    <OrganizerPage device={device} onSignOut={onSignOut} />
+    <div className="h-full">
+      <OrganizerPortal account={session.account} onSignOut={onSignOut} />
+    </div>
   );
 }

@@ -73,10 +73,6 @@ export default function StaffScoring() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-xl font-medium text-ink">Value model</h2>
-      </div>
-
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat icon="clipboard" label="Past deals learned from" value={pastDeals.length} />
         <Stat icon="chart" label="With reported results" value={reported.length} />

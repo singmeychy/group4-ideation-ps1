@@ -1,6 +1,7 @@
 import { useOrganizerThreads, GENERAL_THREAD } from "../lib/threads";
 import type { Thread } from "../lib/threads";
 import ChatThread from "./ChatThread";
+import Icon from "./Icon";
 import { Avatar } from "./ui";
 import grabLogo from "../assets/grab-logo.svg";
 import { cn } from "../lib/cn";
@@ -22,43 +23,96 @@ const when = (t: number) => {
 };
 
 /**
- * Messages, the way a phone does it: the inbox, or the open thread filling
- * the screen. Who the thread is with and the way back are the mini app's
- * header, so neither is repeated here.
+ * Messages.
+ *
+ * On a phone it is one screen at a time: the inbox, or the open thread
+ * filling the screen, with the way back in the app's header.
+ *
+ * From `md` up it is the two-pane mailbox a desktop expects — the inbox kept
+ * on the left, the conversation on the right. Nothing has to be closed to
+ * see what else arrived, there is no back step for a mouse to make, and the
+ * conversation gets the width instead of leaving half the window blank.
  */
 export default function OrganizerChat({ openId, onOpen, isUnread }: Props) {
   const threads = useOrganizerThreads();
   const open = threads.find((t) => t.id === openId) ?? null;
 
-  if (open) {
-    return (
-      // Edge to edge on a phone, where a conversation is the whole screen;
-      // a panel once there is room around it.
-      <div className="flex min-h-0 w-full flex-1 flex-col @3xl:mx-auto @3xl:max-w-3xl @3xl:overflow-hidden @3xl:rounded-card @3xl:border @3xl:border-line @3xl:bg-surface @3xl:shadow-soft">
-        {/* The header carries the event name; this says who is on the other end. */}
-        <p className="shrink-0 bg-canvas px-4 pt-2.5 text-center text-[11px] text-ink-4">
-          Grab Partnership Team
-          {open.id !== GENERAL_THREAD && ` · ${open.subtitle}`}
-        </p>
-        <ChatThread proposalId={open.id} as="organizer" fill />
-      </div>
-    );
-  }
+  const inbox = (
+    <div className="divide-y divide-line">
+      {threads.map((t) => (
+        <ThreadRow
+          key={t.id}
+          thread={t}
+          active={t.id === openId}
+          unread={isUnread(t)}
+          onOpen={() => onOpen(t.id)}
+        />
+      ))}
+    </div>
+  );
 
   return (
-    <div className="min-w-0 @3xl:mx-auto @3xl:w-full @3xl:max-w-3xl">
-      <div className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
-        {threads.map((t) => (
-          <ThreadRow
-            key={t.id}
-            thread={t}
-            active={false}
-            unread={isUnread(t)}
-            onOpen={() => onOpen(t.id)}
-          />
-        ))}
+    <>
+      {/* A phone: whichever of the two is the screen right now. */}
+      <div className="flex min-h-0 w-full flex-1 flex-col md:hidden">
+        {open ? (
+          <div className="flex min-h-0 w-full flex-1 flex-col">
+            <p className="shrink-0 bg-canvas px-4 pt-2.5 text-center text-[11px] text-ink-4">
+              Grab Partnership Team
+              {open.id !== GENERAL_THREAD && ` · ${open.subtitle}`}
+            </p>
+            <ChatThread proposalId={open.id} as="organizer" fill />
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-card border border-line bg-surface">
+            {inbox}
+          </div>
+        )}
       </div>
-    </div>
+
+      {/* A desktop: both at once, in one panel. */}
+      <div className="hidden min-h-0 w-full flex-1 overflow-hidden rounded-card border border-line bg-surface shadow-soft md:flex">
+        <div className="scroll-quiet w-[17.5rem] shrink-0 overflow-y-auto border-r border-line lg:w-[20rem]">
+          {inbox}
+        </div>
+
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas">
+          {open ? (
+            <>
+              {/* The app header names the tab, so the pane names the thread. */}
+              <div className="flex shrink-0 items-center gap-2.5 border-b border-line bg-surface px-4 py-2.5">
+                <Avatar
+                  name="Grab Partnership Team"
+                  src={grabLogo}
+                  srcClassName="brightness-0 invert"
+                  srcWidth={0.66}
+                  tone="bg-brand"
+                  size={30}
+                />
+                <div className="min-w-0 leading-tight">
+                  <p className="truncate text-[13.5px] font-medium text-ink">{open.title}</p>
+                  <p className="truncate text-[11.5px] text-ink-3">
+                    Grab Partnership Team
+                    {open.id !== GENERAL_THREAD && ` · ${open.subtitle}`}
+                  </p>
+                </div>
+              </div>
+              <ChatThread proposalId={open.id} as="organizer" fill />
+            </>
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+              <span className="grid h-12 w-12 place-items-center rounded-full bg-muted-soft text-ink-4">
+                <Icon name="chat" size={22} />
+              </span>
+              <p className="mt-3 text-sm font-medium text-ink-2">Pick a conversation</p>
+              <p className="mt-1 max-w-[18rem] text-xs text-ink-4">
+                Every proposal has its own thread with the Grab Partnership Team.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -76,6 +130,7 @@ function ThreadRow({
   return (
     <button
       onClick={onOpen}
+      aria-current={active ? "true" : undefined}
       className={cn(
         "flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors",
         active ? "bg-brand-soft" : "bg-surface hover:bg-brand-soft/40"
@@ -91,9 +146,7 @@ function ThreadRow({
       />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
-          <span className={cn("truncate text-[14px] text-ink", unread ? "font-medium" : "font-medium")}>
-            {t.title}
-          </span>
+          <span className="truncate text-[14px] font-medium text-ink">{t.title}</span>
           {t.last && <span className="tnum shrink-0 text-[11px] text-ink-4">{when(t.last.time)}</span>}
         </span>
         <span className="mt-1 flex items-center gap-2">

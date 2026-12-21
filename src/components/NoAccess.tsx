@@ -6,9 +6,17 @@ import type { Session } from "../lib/session";
 /** "an event organizer", "a partnership reviewer". */
 const withArticle = (noun: string) => `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
 
+/**
+ * Each portal names an account by what it signs in with: the organizer by
+ * mobile number, the console by work address. Showing the other one back is
+ * how you get "that isn't me" from someone who is in fact signed in.
+ */
+const signedInAs = ({ role, account }: Session) =>
+  role === "organizer" ? account.phone : account.email;
+
 const PORTAL_NAMES: Record<Role, string> = {
   organizer: "organizer portal",
-  staff: "partnership console",
+  staff: "admin console",
 };
 
 /**
@@ -39,7 +47,7 @@ export default function NoAccess({
         </h1>
         <p className="mt-1.5 text-[13px] leading-relaxed text-ink-3">
           You're signed in as{" "}
-          <span className="font-medium text-ink-2">{session.account.email}</span>,{" "}
+          <span className="font-medium text-ink-2">{signedInAs(session)}</span>,{" "}
           {withArticle(session.account.role.toLowerCase())}. That account opens the{" "}
           {PORTAL_NAMES[session.role]} only.
         </p>

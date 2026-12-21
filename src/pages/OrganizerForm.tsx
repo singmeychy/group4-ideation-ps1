@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useProposals } from "../context/proposalStore";
 import { SPONSOR_TIERS, type PartnerKind, type Proposal, type SponsorTier } from "../types/proposal";
 import { BOOTH_SPOTS, PARTNER_KINDS, VISIBILITY_LABELS, suggestedCodes } from "../lib/partner";
 import Icon, { type IconName } from "../components/Icon";
-import { AiLabel, AiSpark, Button, Meter } from "../components/ui";
+import { AiLabel, AiSpark, Button } from "../components/ui";
 import { cn } from "../lib/cn";
 import { eventDays, formatDates, isoFromToday } from "../lib/dates";
 
 interface Props {
+  /** The signed-in organizer's address — where Grab replies. */
+  accountEmail: string;
   onSubmitted: () => void;
 }
 
@@ -77,9 +79,6 @@ const CHECKLIST: { icon: IconName; title: string; detail: string }[] = [
     detail: "A contact name and email, so the team can come back to you.",
   },
 ];
-
-/** The signed-in organizer — their email comes from the account. */
-const ACCOUNT_EMAIL = "events@brightstage.asia";
 
 /**
  * What "reading" the PDF finds. A stand-in for document extraction: the
@@ -192,7 +191,7 @@ function draftSummary(v: DraftInput): string {
   return [opening, ask, back].filter(Boolean).join("\n\n");
 }
 
-export default function OrganizerForm({ onSubmitted }: Props) {
+export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
   const { dispatch } = useProposals();
 
   const [step, setStep] = useState(0);
@@ -209,7 +208,10 @@ export default function OrganizerForm({ onSubmitted }: Props) {
   const [offerNote, setOfferNote] = useState("");
   const [visibility, setVisibility] = useState<string[]>([]);
   const [boothSpot, setBoothSpot] = useState("");
-  const [email, setEmail] = useState(ACCOUNT_EMAIL);
+  // An account made with a phone number alone carries "—" for an address,
+  // which is a placeholder to read, not something to edit: start it blank
+  // and the review step asks for it like any other missing answer.
+  const [email, setEmail] = useState(accountEmail === "—" ? "" : accountEmail);
   /** The real file, so the Grab team opens the document, not just its name. */
   const [file, setFile] = useState<File | null>(null);
   const [reading, setReading] = useState(false);
@@ -647,14 +649,15 @@ export default function OrganizerForm({ onSubmitted }: Props) {
   }
 
   return (
-    <div ref={root} className="mx-auto flex w-full max-w-2xl flex-1 flex-col space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-[14px] font-medium text-ink">{STEPS[step]}</p>
-        <span className="tnum shrink-0 rounded-full bg-muted-soft px-2.5 py-1 text-[12px] font-medium text-ink-3">
-          Step {step + 1} of {STEPS.length}
-        </span>
-      </div>
-      <Meter value={((step + (stepDone[step] ? 1 : 0)) / STEPS.length) * 100} />
+    /*
+     * The form takes the page column, starting at the same edge as the
+     * header above it. It can do that because nothing in it runs the full
+     * width: the lists inside divide into two columns, and into three once
+     * there is room, so every line stays near its own measure however wide
+     * the window is.
+     */
+    <div ref={root} className="@container flex w-full min-w-0 flex-col space-y-3">
+      <StepTimeline step={step} stepDone={stepDone} onGo={setStep} />
 
       {step === 0 && (
         <StepCard
@@ -662,21 +665,23 @@ export default function OrganizerForm({ onSubmitted }: Props) {
           title="What your proposal should cover"
           blurb="Check your PDF says these five things. AI reads them straight out of it, so the more it covers, the less you type."
         >
-          <ul className="space-y-2.5">
+          <ul className="space-y-2 border-t border-line pt-3 @2xl:grid @2xl:grid-cols-2 @2xl:gap-x-5 @2xl:gap-y-2.5 @2xl:space-y-0 @4xl:grid-cols-3">
             {CHECKLIST.map((item) => (
-              <li key={item.title} className="flex gap-2.5">
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand-soft text-brand">
-                  <Icon name={item.icon} size={14} />
+              <li key={item.title} className="flex items-start gap-2.5">
+                <span className="mt-px grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-soft/70 text-brand-dark">
+                  <Icon name={item.icon} size={15} />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[13px] font-medium text-ink">{item.title}</p>
-                  <p className="text-[12px] leading-relaxed text-ink-3">{item.detail}</p>
+                  <p className="text-[13px] font-medium leading-snug text-ink">{item.title}</p>
+                  <p className="text-[12px] leading-relaxed text-ink-3">
+                    {item.detail}
+                  </p>
                 </div>
               </li>
             ))}
           </ul>
-          <div className="flex items-start gap-2.5 rounded-xl border border-line bg-canvas p-3.5">
-            <Icon name="info" size={15} className="mt-px shrink-0 text-ink-4" />
+          <div className="flex items-start gap-2.5 rounded-xl bg-canvas px-3 py-2.5">
+            <Icon name="info" size={15} className="mt-0.5 shrink-0 text-ink-4" />
             <p className="text-[12px] leading-relaxed text-ink-2">
               Missing a few of these? Upload it anyway — anything the AI cannot find is flagged on
               the next screen for you to fill in by hand.
@@ -691,71 +696,75 @@ export default function OrganizerForm({ onSubmitted }: Props) {
           title="Upload your proposal — AI fills in the rest"
           blurb="Drop in the PDF you already wrote. Nothing is sent to Grab until you press submit."
         >
-          <div className="rounded-xl border border-brand-line bg-brand-soft p-3.5">
-            <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-ink">
-              How this works
-              <AiLabel />
-            </p>
-            <ol className="mt-2 space-y-1.5 text-[12px] leading-relaxed text-ink-2">
-              {[
-                "AI reads your PDF and answers the form for you.",
-                "You review every answer and fix anything it got wrong.",
-                "Whatever it could not find is flagged for you to add.",
-              ].map((line, i) => (
-                <li key={line} className="flex gap-2">
-                  <span className="tnum mt-px grid h-4 w-4 shrink-0 place-items-center rounded-full bg-surface text-[10px] font-semibold text-brand-dark">
-                    {i + 1}
-                  </span>
-                  <span>{line}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
-          {reading ? (
-            <div className="rounded-xl border border-line bg-canvas p-4">
-              <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
-                Reading your proposal…
+          {/* The drop zone is the step; "how this works" is a note beside
+              it once there is room, and above it when there is not. */}
+          <div className="space-y-3 @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_15rem] @2xl:items-start @2xl:gap-3 @2xl:space-y-0 @4xl:grid-cols-[minmax(0,1fr)_19rem]">
+            <div className="rounded-xl border border-brand-line bg-brand-soft p-3.5 @2xl:col-start-2 @2xl:row-start-1">
+              <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-ink">
+                How this works
+                <AiLabel />
               </p>
-              <p className="mt-1 truncate text-[12px] text-ink-3">{file?.name}</p>
-              <div className="mt-3 space-y-2">
-                {[92, 76, 84, 60].map((w) => (
-                  <div key={w} className="h-2.5 rounded bg-muted-soft" style={{ width: `${w}%` }} />
+              <ol className="mt-2 space-y-1.5 text-[12px] leading-relaxed text-ink-2">
+                {[
+                  "AI reads your PDF and answers the form for you.",
+                  "You review every answer and fix anything it got wrong.",
+                  "Whatever it could not find is flagged for you to add.",
+                ].map((line, i) => (
+                  <li key={line} className="flex gap-2">
+                    <span className="tnum mt-px grid h-4 w-4 shrink-0 place-items-center rounded-full bg-surface text-[10px] font-semibold text-brand-dark">
+                      {i + 1}
+                    </span>
+                    <span>{line}</span>
+                  </li>
                 ))}
-              </div>
+              </ol>
             </div>
-          ) : (
-            <label
-              className={cn(
-                "flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
-                file ? "border-brand-line bg-brand-soft" : "border-line hover:border-brand-line hover:bg-brand-soft/40"
-              )}
-            >
-              <span className="grid h-12 w-12 place-items-center rounded-full bg-surface text-brand shadow-soft">
-                <Icon name={file ? "check-circle" : "upload"} size={22} />
-              </span>
-              <span className="text-[14px] font-medium text-ink">
-                {file ? file.name : "Choose your proposal PDF"}
-              </span>
-              <span className="text-[12px] text-ink-3">
-                {file
-                  ? "Read by AI — your answers are kept if you change the file"
-                  : "PDF, up to 10 MB. AI reads it; you review the answers next."}
-              </span>
-              <span className="mt-1 inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white">
-                {file ? "Change file" : "Browse"}
-              </span>
-              <input
-                type="file"
-                accept=".pdf"
-                className="hidden"
-                onChange={(e) => {
-                  pickFile(e.target.files?.[0] ?? null);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-          )}
+            {reading ? (
+              <div className="rounded-xl border border-line bg-canvas p-4">
+                <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
+                  Reading your proposal…
+                </p>
+                <p className="mt-1 truncate text-[12px] text-ink-3">{file?.name}</p>
+                <div className="mt-3 space-y-2">
+                  {[92, 76, 84, 60].map((w) => (
+                    <div key={w} className="h-2.5 rounded bg-muted-soft" style={{ width: `${w}%` }} />
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <label
+                className={cn(
+                  "flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
+                  file ? "border-brand-line bg-brand-soft" : "border-line hover:border-brand-line hover:bg-brand-soft/40"
+                )}
+              >
+                <span className="grid h-12 w-12 place-items-center rounded-full bg-surface text-brand shadow-soft">
+                  <Icon name={file ? "check-circle" : "upload"} size={22} />
+                </span>
+                <span className="text-[14px] font-medium text-ink">
+                  {file ? file.name : "Choose your proposal PDF"}
+                </span>
+                <span className="text-[12px] text-ink-3">
+                  {file
+                    ? "Read by AI — your answers are kept if you change the file"
+                    : "PDF, up to 10 MB. AI reads it; you review the answers next."}
+                </span>
+                <span className="mt-1 inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white">
+                  {file ? "Change file" : "Browse"}
+                </span>
+                <input
+                  type="file"
+                  accept=".pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    pickFile(e.target.files?.[0] ?? null);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            )}
+          </div>
         </StepCard>
       )}
 
@@ -851,7 +860,10 @@ export default function OrganizerForm({ onSubmitted }: Props) {
             </p>
           </section>
 
-          {/* The facts themselves: read down the page, tap one to correct it. */}
+          {/* The facts themselves: read down the page, tap one to correct it.
+              Four short sections stacked would leave a column of white
+              beside them, so a wide card pairs them up. */}
+          <div className="grid gap-3 @2xl:grid-cols-2 @2xl:items-start">
           {groups.map((group) => (
             <section
               key={group.title}
@@ -874,6 +886,7 @@ export default function OrganizerForm({ onSubmitted }: Props) {
               </div>
             </section>
           ))}
+          </div>
 
           <p className="flex items-start gap-1.5 px-1 pb-1 text-[11px] leading-relaxed text-ink-4">
             <AiSpark size={11} />
@@ -885,15 +898,25 @@ export default function OrganizerForm({ onSubmitted }: Props) {
         </div>
       )}
 
-      {/* The step's action stays reachable: these steps are longer than a phone. */}
-      <div className="sticky bottom-0 mt-auto flex gap-2 border-t border-line bg-canvas/95 py-3 backdrop-blur">
+      {/*
+        The step's action, directly under the step. It used to be pushed to
+        the foot of the window by an `mt-auto`, which stranded it below a
+        field of empty canvas whenever the step was short — and bought
+        nothing, since a bottom-sticky last child has no room to travel and
+        so never floated over anything anyway.
+
+        Full width on a phone, where it is the thumb's target; from `sm` up it
+        sizes to its label and sits at the end of the row, because a button as
+        wide as the form reads as a banner rather than a thing to press.
+      */}
+      <div className="flex items-start gap-2 sm:justify-end">
         {step > 0 && (
           <Button variant="secondary" size="lg" icon="arrow-left" onClick={() => setStep(step - 1)}>
             Back
           </Button>
         )}
         {isLast ? (
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 sm:flex-none">
             <Button
               block
               size="lg"
@@ -919,12 +942,103 @@ export default function OrganizerForm({ onSubmitted }: Props) {
             iconRight="arrow-right"
             disabled={!stepDone[step]}
             onClick={() => setStep(step + 1)}
+            className="sm:w-auto sm:px-7"
           >
             {step === 0 ? "Upload my proposal" : "Review the answers"}
           </Button>
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * Where you are in the three steps, for a screen with room to say it.
+ *
+ * A step already behind you is a way back — the form keeps every answer, so
+ * returning to the upload or the checklist costs nothing. A step ahead is
+ * named but not reachable: it would only show a page with nothing in it yet.
+ */
+/**
+ * The three steps, across the top of the form.
+ *
+ * A bar and a "Step 2 of 3" tell you how far along you are; this tells you
+ * what the steps actually are, which is the question anyone has on the first
+ * screen of a form they have not filled before. A step already behind you is
+ * a way back — the form keeps every answer, so returning costs nothing. A
+ * step ahead is named but inert: it would only show a page with nothing in
+ * it yet.
+ *
+ * Narrow, the labels would collide, so only the step you are on keeps its
+ * name; the dots still say how many there are and how many are done.
+ */
+function StepTimeline({
+  step,
+  stepDone,
+  onGo,
+}: {
+  step: number;
+  stepDone: boolean[];
+  onGo: (next: number) => void;
+}) {
+  return (
+    <ol className="flex items-center gap-2 @lg:gap-3">
+      {STEPS.map((label, i) => {
+        const done = i < step && stepDone[i];
+        const here = i === step;
+        const back = i < step;
+
+        return (
+          <Fragment key={label}>
+            {i > 0 && (
+              <li
+                aria-hidden
+                className={cn(
+                  "h-px min-w-4 flex-1 transition-colors",
+                  i <= step ? "bg-brand/40" : "bg-line"
+                )}
+              />
+            )}
+            <li className="min-w-0 shrink-0">
+              <button
+                type="button"
+                disabled={!back}
+                onClick={() => onGo(i)}
+                aria-current={here ? "step" : undefined}
+                aria-label={`Step ${i + 1} of ${STEPS.length}: ${label}`}
+                className={cn(
+                  "flex min-w-0 items-center gap-2 rounded-full py-1 pr-1 transition-opacity",
+                  back ? "hover:opacity-70" : "cursor-default"
+                )}
+              >
+                <span
+                  className={cn(
+                    "tnum grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full text-[12px] font-semibold transition-colors",
+                    here
+                      ? "bg-brand text-white"
+                      : done
+                        ? "bg-brand-soft text-brand-dark"
+                        : "border border-line bg-surface text-ink-4"
+                  )}
+                >
+                  {done ? <Icon name="check" size={13} /> : i + 1}
+                </span>
+                <span
+                  className={cn(
+                    "min-w-0 truncate text-[13px]",
+                    here ? "inline font-semibold text-ink" : "hidden @lg:inline",
+                    done && "text-ink-2",
+                    !done && !here && "text-ink-4"
+                  )}
+                >
+                  {label}
+                </span>
+              </button>
+            </li>
+          </Fragment>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -1005,15 +1119,15 @@ function StepCard({
   children: ReactNode;
 }) {
   return (
-    <section className="animate-rise space-y-3.5 rounded-card border border-line bg-surface p-4 shadow-soft">
-      <div className="flex items-center gap-2.5">
-        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-brand">
-          <Icon name={icon} size={18} />
+    <section className="animate-rise space-y-3 rounded-card border border-line bg-surface p-4 shadow-soft">
+      <div className="flex items-start gap-2.5">
+        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-brand">
+          <Icon name={icon} size={16} />
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 pt-0.5">
           <h3 className="text-[15px] font-medium leading-tight text-ink">{title}</h3>
           {blurb && (
-            <p className="mt-0.5 text-[12px] leading-relaxed text-ink-3">{blurb}</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-ink-3">{blurb}</p>
           )}
         </div>
       </div>
@@ -1324,8 +1438,8 @@ function DateRange({
         {open && (
           <div
             ref={panel}
-            // scroll-mb clears the sticky Continue bar, which floats over the
-            // bottom of the scroll area and would otherwise cover the last week.
+            // scroll-mb leaves room beneath, so a calendar opened near the
+            // bottom of the scroll area is scrolled fully into view.
             className="mt-1.5 scroll-mb-24 rounded-xl border border-line bg-canvas p-3"
           >
             {/* Month navigation */}

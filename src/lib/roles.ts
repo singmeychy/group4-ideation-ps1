@@ -4,9 +4,3 @@
  * the rule that keeps one account out of the other's screens.
  */
 export type Role = "organizer" | "staff";
-
-/**
- * How the organizer portal is being shown. The same screens either way; a
- * shared `?view=desktop` link opens the browser layout instead of the phone.
- */
-export type Device = "phone" | "desktop";

@@ -80,7 +80,7 @@ export default function ProposalTrack({ onOpenProposal, onNew }: Props) {
           {shown.length === 0 ? (
             <p className="py-10 text-center text-[13px] text-ink-4">Nothing in this list.</p>
           ) : (
-            <div className="grid gap-3 @lg:grid-cols-2">
+            <div className="grid gap-3 @lg:grid-cols-2 @5xl:grid-cols-3">
               {shown.map((p) => (
                 <ApplicationCard key={p.id} proposal={p} onOpen={() => onOpenProposal(p.id)} />
               ))}

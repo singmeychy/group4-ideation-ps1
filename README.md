@@ -21,12 +21,21 @@ npm run dev
 
 ## The demo
 
-The tabs at the top right switch roles. Each keeps its place, so you can move
-back and forth mid-demo.
+Two separate portals, told apart by the address. Each shows its own sign-in
+and nothing else, and a session opens one portal and never the other.
 
-**Organizer portal** starts in the Grab app (a phone mock-up). The *Partner with
-Grab* tile opens the **Grab Event Partner Portal · operated by EventDesk** — a
-responsive web page that also works at eventdesk.com (mock), with a top nav:
+| Address | Portal | Sign in as |
+| --- | --- | --- |
+| `/` | Event Partner Portal (organizer) | Sign in (prefilled: events@brightstage.asia · `grab1234`) or create an account |
+| `/admin` | Admin console (Grab staff) | lina.sok@grab.com · `grab1234` · code `12345` |
+
+Signed in at one address and opening the other is refused, with the account
+that is in the way named on screen.
+
+**Event Partner Portal** is the **Grab Event Partner Portal · operated by
+EventDesk** — one responsive web app, built so it can be embedded in the Grab
+app later as a mini app. Below `md` the tabs sit in a bottom bar and the account
+opens as a sheet; above it they move into the header:
 
 | Tab | What it does |
 | --- | --- |
@@ -102,16 +111,17 @@ a similar event learns from it.
 
 ```
 src/
-  components/   ui (Card/Button/Badge/…), Icon, PhoneFrame + GrabHome (the app
-                entry point), the organizer portal (OrganizerPortal, PortalHome,
-                ProposalTrack, OrganizerProposal, OrganizerChat), the staff
-                dashboard (StaffNav, StaffOverview, ProposalDetail, AiReview,
-                OfferEditor, OfferSummary, StaffApprovals, StaffAgreements,
-                AgreementView, StaffMessages, StaffBudget, StaffScoring)
-  pages/        OrganizerPage, OrganizerForm, StaffPage
+  components/   ui (Card/Button/Badge/…), Icon, the doors (OrganizerLogin,
+                StaffLogin, NoAccess), the organizer portal (OrganizerPortal,
+                PortalHome, ProposalTrack, OrganizerProposal, OrganizerChat),
+                the staff dashboard (StaffNav, StaffOverview, ProposalDetail,
+                AiReview, OfferEditor, OfferSummary, StaffApprovals,
+                StaffAgreements, AgreementView, StaffMessages, StaffScoring)
+  pages/        OrganizerForm, StaffPage
   context/      proposalStore (reducer, context, useProposals) + provider
   lib/          valuation, scheme, review, counterproposal, agreement, score,
-                scoring, partner, promo, status, threads, dates, roles, styles
+                scoring, partner, promo, status, threads, dates, styles,
+                roles + session (who may open which portal)
   data/         mockProposal (a proposal at every stage), pastDeals
 ```
 

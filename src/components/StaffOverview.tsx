@@ -86,10 +86,6 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-xl font-medium text-ink">Overview</h2>
-      </div>
-
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {stats.map((s) => {
           const inner = (

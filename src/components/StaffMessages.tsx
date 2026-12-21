@@ -41,10 +41,6 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-xl font-medium text-ink">Messages</h2>
-      </div>
-
       <div className="grid min-w-0 gap-5 xl:grid-cols-[320px_minmax(0,1fr)]">
         {/* Conversation list */}
         <div className={cn("min-w-0", threadId && "hidden xl:block")}>

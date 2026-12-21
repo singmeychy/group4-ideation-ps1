@@ -5,7 +5,8 @@ import { countdown, daysUntil, eventOver, formatDates } from "../lib/dates";
 import { proposalRef } from "../lib/partner";
 import type { OfferTerms, Proposal } from "../types/proposal";
 import ProposalDetail from "../components/ProposalDetail";
-import StaffNav, { type StaffSection } from "../components/StaffNav";
+import StaffNav, { Notifications } from "../components/StaffNav";
+import { sectionLabel, type StaffSection } from "../lib/staffSections";
 import StaffOverview from "../components/StaffOverview";
 import StaffApprovals from "../components/StaffApprovals";
 import StaffAgreements from "../components/StaffAgreements";
@@ -76,57 +77,73 @@ export default function StaffPage({ onSignOut }: { onSignOut: () => void }) {
         }}
       />
 
-      <main className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
-        <div className="@container mx-auto max-w-[1600px] px-4 py-4 sm:px-6">
-          {section === "overview" && (
-            <StaffOverview onOpenProposal={openProposal} onOpenSection={setSection} />
-          )}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/*
+          The console's one header: what you are looking at on the left, what
+          is waiting on you on the right. The sections used to each print
+          their own title into the page; one bar says it for all of them, and
+          gives the bell somewhere to live that does not belong to any single
+          section.
+        */}
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 sm:px-6">
+          <h1 className="min-w-0 truncate text-[15px] font-semibold text-ink">
+            {sectionLabel(section)}
+          </h1>
+          <Notifications onGo={setSection} />
+        </header>
 
-          {section === "proposals" && (
-            <ProposalsSection
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              onOpenChat={openThread}
-              drafts={drafts}
-              onOpenCalculator={openCalculator}
-              onOpenSection={(s) => {
-                if (s === "agreements" && selectedId) openAgreement(selectedId);
-                else setSection(s);
-              }}
-            />
-          )}
+        <main className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
+          <div className="@container mx-auto max-w-[1600px] px-4 py-4 sm:px-6">
+            {section === "overview" && (
+              <StaffOverview onOpenProposal={openProposal} onOpenSection={setSection} />
+            )}
 
-          {section === "approvals" && (
-            <StaffApprovals onOpenProposal={openProposal} onOpenAgreement={openAgreement} />
-          )}
+            {section === "proposals" && (
+              <ProposalsSection
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                onOpenChat={openThread}
+                drafts={drafts}
+                onOpenCalculator={openCalculator}
+                onOpenSection={(s) => {
+                  if (s === "agreements" && selectedId) openAgreement(selectedId);
+                  else setSection(s);
+                }}
+              />
+            )}
 
-          {section === "agreements" && (
-            <StaffAgreements selectedId={agreementId} onSelect={setAgreementId} />
-          )}
+            {section === "approvals" && (
+              <StaffApprovals onOpenProposal={openProposal} onOpenAgreement={openAgreement} />
+            )}
 
-          {section === "messages" && (
-            <StaffMessages threadId={threadId} onSelect={setThreadId} />
-          )}
+            {section === "agreements" && (
+              <StaffAgreements selectedId={agreementId} onSelect={setAgreementId} />
+            )}
 
-          {section === "calculator" && (
-            <StaffCalculator
-              pickedId={calcId}
-              onPick={setCalcId}
-              drafts={drafts}
-              onDraft={(id, terms) =>
-                setDrafts((d) => {
-                  const next = { ...d };
-                  if (terms) next[id] = terms;
-                  else delete next[id];
-                  return next;
-                })
-              }
-              onOpenProposal={openProposal}
-            />
-          )}
-          {section === "model" && <StaffScoring />}
-        </div>
-      </main>
+            {section === "messages" && (
+              <StaffMessages threadId={threadId} onSelect={setThreadId} />
+            )}
+
+            {section === "calculator" && (
+              <StaffCalculator
+                pickedId={calcId}
+                onPick={setCalcId}
+                drafts={drafts}
+                onDraft={(id, terms) =>
+                  setDrafts((d) => {
+                    const next = { ...d };
+                    if (terms) next[id] = terms;
+                    else delete next[id];
+                    return next;
+                  })
+                }
+                onOpenProposal={openProposal}
+              />
+            )}
+            {section === "model" && <StaffScoring />}
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
@@ -226,12 +243,6 @@ function ProposalsSection({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-medium text-ink">Proposals</h2>
-        </div>
-      </div>
-
       <div className="flex items-stretch gap-2">
       <label className="relative block min-w-0 flex-1">
         <Icon

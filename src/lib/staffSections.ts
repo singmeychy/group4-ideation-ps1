@@ -7,8 +7,7 @@ export type StaffSection =
   | "approvals"
   | "agreements"
   | "messages"
-  | "calculator"
-  | "model";
+  | "calculator";
 
 /**
  * The sections in the order the rail lists them. Kept out of the rail's own
@@ -21,7 +20,6 @@ export const STAFF_SECTIONS: { id: StaffSection; label: string; icon: IconName }
   { id: "agreements", label: "Agreements", icon: "file" },
   { id: "messages", label: "Messages", icon: "chat" },
   { id: "calculator", label: "Offers", icon: "calculator" },
-  { id: "model", label: "Value model", icon: "chart" },
 ];
 
 /** What a section is called, for the header above the page. */

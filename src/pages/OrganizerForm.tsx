@@ -3,7 +3,7 @@ import { useProposals } from "../context/proposalStore";
 import { SPONSOR_TIERS, type PartnerKind, type Proposal, type SponsorTier } from "../types/proposal";
 import { BOOTH_SPOTS, PARTNER_KINDS, VISIBILITY_LABELS, suggestedCodes } from "../lib/partner";
 import Icon, { type IconName } from "../components/Icon";
-import { AiLabel, Button } from "../components/ui";
+import { Button } from "../components/ui";
 import { cn } from "../lib/cn";
 import { eventDays, formatDates, isoFromToday } from "../lib/dates";
 
@@ -239,8 +239,6 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   /** The scrolling pane this form sits in, so each step can start at the top. */
   const root = useRef<HTMLDivElement>(null);
-  const [summaryText, setSummaryText] = useState("");
-  const [summaryEdited, setSummaryEdited] = useState(false);
   /** Which answers the AI filled, and the ones it could not find. */
   const [extracted, setExtracted] = useState<
     { filled: number; missing: FieldKey[]; found: string[] } | null
@@ -301,12 +299,8 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
     offerNote,
   };
   const aiDraft = draftSummary(draftInput);
-  /**
-   * Until the organizer types, the box shows the AI draft and follows every
-   * answer they change. Once they type, their own text stands and going
-   * back to edit an answer no longer overwrites it.
-   */
-  const summaryValue = summaryEdited ? summaryText : aiDraft;
+  /** The prose summary sent with the application, drafted by the AI. */
+  const summaryValue = aiDraft;
 
   // Each step starts at the top: carrying the last one's scroll position
   // drops people into the middle of the next screen.
@@ -687,20 +681,22 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
                 key={item.title}
                 className="flex flex-col rounded-xl border border-line bg-canvas/55 p-3.5 transition-colors hover:border-brand-line/80 hover:bg-surface"
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2.5">
                   <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-dark">
                     <Icon name={item.icon} size={17} />
                   </span>
-                  <span className="tnum rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-4 ring-1 ring-line">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13.5px] font-semibold leading-snug text-ink">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 text-[12px] leading-relaxed text-ink-3">
+                      {item.detail}
+                    </p>
+                  </div>
+                  <span className="tnum shrink-0 rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-4 ring-1 ring-line">
                     0{idx + 1}
                   </span>
                 </div>
-                <p className="mt-3 text-[13.5px] font-semibold leading-snug text-ink">
-                  {item.title}
-                </p>
-                <p className="mt-1 text-[12px] leading-relaxed text-ink-3">
-                  {item.detail}
-                </p>
                 <div className="mt-auto flex flex-wrap gap-1.5 pt-3">
                   {item.tags.map((tag) => (
                     <span
@@ -717,15 +713,19 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
             {/* Sixth tile balances the 2x3 and 3x2 grid while reassuring organizers. */}
             <div className="flex flex-col justify-between rounded-xl border border-dashed border-brand-line bg-brand-soft/45 p-3.5">
               <div>
-                <span className="grid h-9 w-9 place-items-center rounded-xl bg-surface text-brand shadow-soft">
-                  <Icon name="sparkle" size={17} />
-                </span>
-                <p className="mt-3 text-[13.5px] font-semibold leading-snug text-ink">
-                  Missing a few details?
-                </p>
-                <p className="mt-1 text-[12px] leading-relaxed text-ink-2">
-                  Upload what you have anyway — AI flags any missing fields on Step 3 so you can fill them in seconds.
-                </p>
+                <div className="flex items-start gap-2.5">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-surface text-brand shadow-soft">
+                    <Icon name="sparkle" size={17} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13.5px] font-semibold leading-snug text-ink">
+                      Missing a few details?
+                    </p>
+                    <p className="mt-0.5 text-[12px] leading-relaxed text-ink-2">
+                      Upload what you have anyway — AI flags any missing fields on Step 3 so you can fill them in seconds.
+                    </p>
+                  </div>
+                </div>
               </div>
               <p className="mt-3 flex items-center gap-1.5 text-[11.5px] font-medium text-brand-dark">
                 <Icon name="check-circle" size={13} />
@@ -742,35 +742,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
           title="Upload your proposal PDF"
           blurb="Drag and drop the deck you already prepared. We will pre-fill the application for you to review."
         >
-          {/* The drop zone is the step; "how this works" is a note beside
-              it once there is room, and above it when there is not. */}
-          <div className="space-y-3 border-t border-line pt-4 @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_17rem] @2xl:items-stretch @2xl:gap-4 @2xl:space-y-0 @4xl:grid-cols-[minmax(0,1fr)_19rem]">
-            <div className="flex flex-col justify-between rounded-xl border border-brand-line bg-brand-soft/70 p-4 @2xl:col-start-2 @2xl:row-start-1">
-              <div>
-                <p className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-ink">
-                  How this works
-                  <AiLabel />
-                </p>
-                <ol className="mt-3 space-y-2.5 text-[12px] leading-relaxed text-ink-2">
-                  {[
-                    "EventDesk AI reads your PDF and fills out the key event fields.",
-                    "You review every answer and edit anything it missed.",
-                    "Missing details are highlighted clearly before you send.",
-                  ].map((line, i) => (
-                    <li key={line} className="flex items-start gap-2.5">
-                      <span className="tnum mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full bg-surface text-[11px] font-semibold text-brand-dark shadow-soft">
-                        {i + 1}
-                      </span>
-                      <span>{line}</span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-              <p className="mt-4 flex items-center gap-1.5 border-t border-brand-line/70 pt-3 text-[11px] text-ink-3">
-                <Icon name="lock" size={12} className="shrink-0 text-brand-dark" />
-                Draft stays private until Step 3
-              </p>
-            </div>
+          <div className="space-y-3 border-t border-line pt-4">
             {reading ? (
               <div className="flex flex-col justify-center rounded-xl border border-brand-line bg-brand-soft/35 p-6">
                 <p className="flex items-center gap-2.5 text-[14px] font-semibold text-ink">
@@ -891,49 +863,6 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
               </div>
             </div>
           )}
-
-          {/* The proposal in prose — the one answer that is not a field, so
-              anything the form never asked about can still be said here. */}
-          <section className="animate-rise space-y-2.5 rounded-card border border-line bg-surface p-3.5 shadow-soft">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-[14px] font-medium text-ink">In your own words</h3>
-              {summaryEdited ? (
-                <button
-                  type="button"
-                  onClick={() => setSummaryEdited(false)}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-[12px] font-medium text-ink-3 transition-colors hover:bg-muted-soft hover:text-ink"
-                >
-                  <Icon name="refresh" size={13} />
-                  Use EventDesk AI draft
-                </button>
-              ) : (
-                <AiLabel />
-              )}
-            </div>
-            <p className="text-[12px] leading-relaxed text-ink-3">
-              {summaryEdited
-                ? "Your wording — this is what gets sent."
-                : "Drafted from your PDF by EventDesk AI. Edit anything or add extra context."}
-            </p>
-            <label className="block">
-              <span className="sr-only">Your proposal in your own words</span>
-              <textarea
-                value={summaryValue}
-                onChange={(e) => {
-                  setSummaryEdited(true);
-                  setSummaryText(e.target.value);
-                }}
-                rows={7}
-                placeholder="Tell Grab about your event in your own words"
-                className="w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm leading-relaxed text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-brand focus:bg-surface"
-              />
-            </label>
-            <p className="tnum text-right text-[11px] text-ink-4">
-              {summaryValue.trim()
-                ? `${summaryValue.trim().split(/\s+/).length} words`
-                : "Nothing written yet"}
-            </p>
-          </section>
 
           {/* The facts themselves: read down the page, tap one to correct it.
               Four short sections stacked would leave a column of white

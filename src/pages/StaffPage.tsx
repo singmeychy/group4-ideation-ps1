@@ -11,7 +11,6 @@ import StaffOverview from "../components/StaffOverview";
 import StaffApprovals from "../components/StaffApprovals";
 import StaffAgreements from "../components/StaffAgreements";
 import StaffCalculator from "../components/StaffCalculator";
-import StaffScoring from "../components/StaffScoring";
 import StaffMessages from "../components/StaffMessages";
 import Icon from "../components/Icon";
 import { Badge, Card, Drawer } from "../components/ui";
@@ -140,7 +139,6 @@ export default function StaffPage({ onSignOut }: { onSignOut: () => void }) {
                 onOpenProposal={openProposal}
               />
             )}
-            {section === "model" && <StaffScoring />}
           </div>
         </main>
       </div>

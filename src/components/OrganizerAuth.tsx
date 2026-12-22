@@ -304,7 +304,7 @@ export default function OrganizerAuth({
 
                   <Field
                     label="Mobile number"
-                    hint={`Texts a ${ORGANIZER_DEMO_CODE.length}-digit code`}
+                    
                     icon="phone"
                   >
                     <input

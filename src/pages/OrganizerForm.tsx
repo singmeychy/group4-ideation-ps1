@@ -51,7 +51,7 @@ const boothOptions: Option[] = Object.keys(BOOTH_SPOTS).map((id) => ({ id, label
 
 const STEPS: { label: string; hint: string }[] = [
   { label: "What to include", hint: "5 quick essentials" },
-  { label: "Upload", hint: "EventDesk AI" },
+  { label: "Upload", hint: "Proposal" },
   { label: "Review & submit", hint: "Verify & send" },
 ];
 

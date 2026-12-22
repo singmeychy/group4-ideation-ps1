@@ -180,7 +180,6 @@ export default function OrganizerAuth({
         badge="Event Partner Portal"
         headline="Partner with Grab on your next event."
         points={ORGANIZER_POINTS}
-        variant="organizer"
       />
 
       <div className="grid min-h-full place-items-center overflow-y-auto px-4 py-8 sm:py-12 lg:bg-surface lg:px-10">

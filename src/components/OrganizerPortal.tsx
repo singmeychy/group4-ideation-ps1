@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useProposals } from "../context/proposalStore";
 import { useOrganizerThreads, type Thread } from "../lib/threads";
 import { organizerProgress } from "../lib/status";
@@ -8,7 +8,6 @@ import OrganizerProposal from "./OrganizerProposal";
 import OrganizerChat from "./OrganizerChat";
 import OrganizerForm from "../pages/OrganizerForm";
 import Icon, { type IconName } from "./Icon";
-import type { Proposal } from "../types/proposal";
 import { Avatar, Button } from "./ui";
 import { ME_TONE, type Account } from "../lib/account";
 import grabLogo from "../assets/grab-logo.svg";
@@ -37,21 +36,7 @@ interface PortalProps {
   onSignOut: () => void;
 }
 
-/**
- * The Grab Event Partner Portal: one responsive web app.
- *
- * It is built to be embedded later — dropped into the Grab app as a mini app
- * in a webview — so there is no second layout to keep in step. At a phone's
- * width the navigation sits in a bottom tab bar and the account opens as a
- * sheet, which is what it will be inside Grab.
- *
- * From `md` up the same four destinations move into a left sidebar, which is
- * what a desktop expects of a portal you work in rather than visit: the
- * navigation stops competing with the page for the top of the screen, the
- * brand and the account each get a corner of their own, and what is left of
- * the header is one line naming the screen you are on. Nothing below the
- * chrome knows the difference.
- */
+
 export default function OrganizerPortal({ account, onSignOut }: PortalProps) {
   const { proposals } = useProposals();
   const threads = useOrganizerThreads();
@@ -119,20 +104,7 @@ export default function OrganizerPortal({ account, onSignOut }: PortalProps) {
   /** A screen opened on top of a tab: a proposal, a conversation, a receipt. */
   const subOpen = Boolean(openId || (tab === "messages" && chatId) || submitted);
 
-  /**
-   * How wide the page is allowed to run. A form, an agreement or a thread is
-   * reading-width work and stays narrow however big the window is. The home
-   * screen and the proposal list are made of rows and cards, which can use
-   * the room — left anchored at a reading width on a 1600px display they
-   * strand half the screen as empty gutter.
-   */
-  /**
-   * One width for every screen, so the page keeps the same left edge as the
-   * header above it and the same margin down the right however you move
-   * around. Screens that would be too wide to read straight across — the
-   * form, a proposal — divide that width themselves rather than shrink the
-   * whole column and leave a lopsided gap beside it.
-   */
+ 
   const columnMax = submitted ? "max-w-4xl" : "max-w-7xl";
 
   function goBack() {
@@ -188,24 +160,15 @@ export default function OrganizerPortal({ account, onSignOut }: PortalProps) {
               </div>
             )}
 
-            <div className="ml-auto flex shrink-0 items-center gap-0.5">
-              <Notifications
-                proposals={mine}
-                threads={threads}
-                isUnread={isUnread}
-                onOpenProposal={openProposal}
-                onOpenChat={openChat}
-              />
-              <button
-                onClick={() => setProfileOpen(true)}
-                aria-haspopup="dialog"
-                aria-expanded={profileOpen}
-                aria-label={`Account: ${account.name}`}
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-muted-soft"
-              >
-                <Avatar name={account.name} size={28} tone={ME_TONE} />
-              </button>
-            </div>
+            <button
+              onClick={() => setProfileOpen(true)}
+              aria-haspopup="dialog"
+              aria-expanded={profileOpen}
+              aria-label={`Account: ${account.name}`}
+              className="ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-muted-soft"
+            >
+              <Avatar name={account.name} size={28} tone={ME_TONE} />
+            </button>
           </div>
         </header>
 
@@ -227,19 +190,6 @@ export default function OrganizerPortal({ account, onSignOut }: PortalProps) {
           {deskSub && (
             <span className="truncate text-[12px] text-ink-4">in {navLabel(tab)}</span>
           )}
-
-          {/* What is waiting on the organizer: it belongs to the portal, not
-              to the screen they happen to be on, so it lives in the header
-              rather than on any one tab. */}
-          <div className="ml-auto shrink-0">
-            <Notifications
-              proposals={mine}
-              threads={threads}
-              isUnread={isUnread}
-              onOpenProposal={openProposal}
-              onOpenChat={openChat}
-            />
-          </div>
         </header>
 
         <main className="scroll-quiet flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-canvas">
@@ -340,154 +290,7 @@ export default function OrganizerPortal({ account, onSignOut }: PortalProps) {
   );
 }
 
-/* ----------------------------------------------------------- Notifications */
 
-/**
- * What is waiting on the organizer, and nothing else.
- *
- * Every row here is something only they can do — an offer to answer, an
- * agreement to sign, a reply to read. Grab working on a proposal is news,
- * but it is not a notification: it would fill this list with rows that do
- * nothing when you press them, and then the badge would stop meaning
- * "something needs you".
- *
- * Read from the proposals and threads themselves rather than kept as its own
- * list, so there is no second copy to fall out of step with the portal.
- */
-function Notifications({
-  proposals,
-  threads,
-  isUnread,
-  onOpenProposal,
-  onOpenChat,
-}: {
-  proposals: Proposal[];
-  threads: Thread[];
-  isUnread: (thread: Thread) => boolean;
-  onOpenProposal: (id: string) => void;
-  onOpenChat: (id: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
-
-  const waiting = proposals
-    .filter((p) => organizerProgress(p.status).action)
-    .map((p) => ({
-      id: `p-${p.id}`,
-      icon: p.status === "agreement_sent" ? ("pen" as IconName) : ("ticket" as IconName),
-      title: p.eventName,
-      detail: organizerProgress(p.status).caption,
-      onOpen: () => onOpenProposal(p.id),
-    }));
-
-  const replies = threads.filter(isUnread).map((t) => ({
-    id: `t-${t.id}`,
-    icon: "chat" as IconName,
-    title: t.title,
-    detail: t.last ? `Grab replied: ${t.last.text}` : "Grab replied",
-    onOpen: () => onOpenChat(t.id),
-  }));
-
-  const items = [...waiting, ...replies];
-
-  return (
-    <div className="relative flex shrink-0">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={
-          items.length ? `Notifications: ${items.length} waiting` : "Notifications: nothing waiting"
-        }
-        className={cn(
-          "relative grid h-10 w-10 place-items-center rounded-full transition-colors md:h-9 md:w-9 md:rounded-lg",
-          open ? "bg-canvas text-ink" : "text-ink-3 hover:bg-canvas hover:text-ink"
-        )}
-      >
-        <Icon name="bell" size={19} />
-        {items.length > 0 && (
-          <span className="tnum absolute right-1 top-1 grid h-[16px] min-w-[16px] place-items-center rounded-full bg-warn px-1 text-[10px] font-semibold text-white ring-2 ring-surface md:right-0.5 md:top-0.5">
-            {items.length > 9 ? "9+" : items.length}
-          </span>
-        )}
-      </button>
-
-      {open && (
-        <>
-          <button
-            aria-label="Close notifications"
-            onClick={() => setOpen(false)}
-            className="fixed inset-0 z-30 cursor-default bg-ink/10 md:bg-transparent"
-          />
-          <div
-            role="dialog"
-            aria-label="Notifications"
-            className="animate-rise absolute right-0 top-full z-40 mt-2 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-card border border-line bg-surface shadow-float"
-          >
-            <p className="border-b border-line px-3.5 py-2.5 text-[13px] font-semibold text-ink">
-              Waiting on you
-            </p>
-
-            {items.length === 0 ? (
-              <div className="flex flex-col items-center px-6 py-8 text-center">
-                <span className="grid h-10 w-10 place-items-center rounded-full bg-brand-soft text-brand-dark">
-                  <Icon name="check-circle" size={19} />
-                </span>
-                <p className="mt-2.5 text-[13px] font-medium text-ink-2">You're all caught up</p>
-                <p className="mt-1 text-[12px] text-ink-4">
-                  Grab will tell you here when there is something to do.
-                </p>
-              </div>
-            ) : (
-              <ul className="divide-y divide-line">
-                {items.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      onClick={() => {
-                        item.onOpen();
-                        setOpen(false);
-                      }}
-                      className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-canvas"
-                    >
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-warn-soft text-warn">
-                        <Icon name={item.icon} size={16} />
-                      </span>
-                      <span className="min-w-0 flex-1 leading-tight">
-                        <span className="block truncate text-[13px] font-medium text-ink">
-                          {item.title}
-                        </span>
-                        <span className="block truncate text-[11.5px] text-ink-3">
-                          {item.detail}
-                        </span>
-                      </span>
-                      <Icon name="arrow-right" size={14} className="shrink-0 text-ink-4" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-/**
- * The desktop navigation. A column rather than a row of tabs: a portal is
- * somewhere you work, and the vertical list has room for the full name of
- * each destination and for what is waiting there, without the labels having
- * to shorten as they do in a bottom bar.
- *
- * The brand sits at the top and the account at the foot, so the middle holds
- * nothing but the four places you can go.
- */
 function SideNav({
   tab,
   counts,
@@ -509,7 +312,7 @@ function SideNav({
         <img src={grabLogo} alt="Grab" className="h-[19px] w-auto shrink-0" />
         <div className="min-w-0 leading-tight">
           <p className="truncate text-[15px] font-semibold text-ink">Partnership</p>
-          <p className="truncate text-[11px] text-ink-3">Event organizer</p>
+          <p className="truncate text-[11px] text-ink-3">Event Organizer</p>
         </div>
       </div>
 
@@ -572,12 +375,7 @@ function SideNav({
   );
 }
 
-/**
- * What sits behind the avatar: the Grab account the mini app inherited, and
- * who runs the portal. A bottom sheet on a phone, because that is where one
- * puts something you glance at and dismiss; on a desktop a menu standing on
- * the account button it came from, at the foot of the sidebar.
- */
+
 function AccountSheet({
   account,
   onClose,
@@ -671,6 +469,7 @@ function Submitted({ onMine, onAnother }: { onMine: () => void; onAnother: () =>
         <Button block variant="secondary" icon="clipboard" onClick={onAnother}>
           Submit another
         </Button>
+
       </div>
     </div>
   );

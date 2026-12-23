@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from "react";
 import Icon, { type IconName } from "./Icon";
 import { Button } from "./ui";
-import { DEMO_PASSWORD, STAFF, STAFF_DEMO_CODE, STAFF_DOMAIN } from "../lib/account";
+import { CODE_LENGTH, DEMO_PASSWORD, STAFF, STAFF_DOMAIN } from "../lib/account";
+import type { Account } from "../lib/account";
+import { requestStaffCode, signInStaff } from "../lib/authApi";
+import { ApiError, isOffline } from "../lib/api";
 import { inputClass } from "../lib/styles";
 import grabLogo from "../assets/grab-logo.svg";
 import BrandPanel from "./BrandPanel";
@@ -25,45 +28,86 @@ const STAFF_POINTS = [
   "Approve & send agreements",
 ];
 
-export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
+export default function StaffLogin({
+  onSignIn,
+}: {
+  onSignIn: (account: Account) => void;
+}) {
   const [step, setStep] = useState<Step>("signin");
-  // Every field starts filled with the demo account: signing in is two clicks.
+  // The address and password start filled with the seeded reviewer, so a demo
+  // does not stall at the door. The code cannot be prefilled any more — it is
+  // emailed, and only the server knows it.
   const [email, setEmail] = useState(STAFF.email);
   const [password, setPassword] = useState(DEMO_PASSWORD);
   const [showPassword, setShowPassword] = useState(false);
-  const [code, setCode] = useState(STAFF_DEMO_CODE);
+  const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"password" | "code" | null>(null);
 
-  function submitSignIn(e: FormEvent) {
+  /**
+   * Turns whatever went wrong into one sentence.
+   *
+   * The API's own messages are written for the person reading them, so they
+   * are shown as they are; only a dead server needs rewording, because
+   * "Failed to fetch" means nothing to a reviewer.
+   */
+  function fail(err: unknown) {
+    if (isOffline(err)) {
+      setError("Cannot reach the server. Is the API running?");
+    } else if (err instanceof ApiError) {
+      setError(err.message);
+    } else {
+      setError("Something went wrong. Try again.");
+    }
+  }
+
+  async function submitSignIn(e: FormEvent) {
     e.preventDefault();
     const address = email.trim().toLowerCase();
+    // Checked here as well as on the server, so the commonest mistake is
+    // answered instantly rather than after a round trip.
     if (!address.endsWith(`@${STAFF_DOMAIN}`)) {
       setError(`The console is for Grab staff — use your @${STAFF_DOMAIN} address.`);
       return;
     }
-    if (password.length < 4) {
+    if (password.length < 8) {
       setError("Enter your password to continue.");
       return;
     }
+
     setError(null);
     setBusy("password");
-    setTimeout(() => {
-      setBusy(null);
+    try {
+      await requestStaffCode(address, password);
+      setCode("");
       setStep("code");
-    }, 500);
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(null);
+    }
   }
 
-  function submitCode(e: FormEvent) {
+  async function submitCode(e: FormEvent) {
     e.preventDefault();
-    if (code.replace(/\s/g, "") !== STAFF_DEMO_CODE) {
-      setError("That code did not match. Check Grab Authenticator and try again.");
+    if (code.replace(/\D/g, "").length !== CODE_LENGTH) {
+      setError(`The code is ${CODE_LENGTH} digits.`);
       return;
     }
+
     setError(null);
     setBusy("code");
-    // A short pause makes the demo read as a real check rather than a toggle.
-    setTimeout(onSignIn, 600);
+    try {
+      const account = await signInStaff(
+        email.trim().toLowerCase(),
+        password,
+        code.replace(/\D/g, ""),
+      );
+      onSignIn(account);
+    } catch (err) {
+      fail(err);
+      setBusy(null);
+    }
   }
 
   return (
@@ -145,7 +189,7 @@ export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
                   Two-step verification
                 </h1>
                 <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-3">
-                  Enter the {STAFF_DEMO_CODE.length}-digit code from Grab Authenticator for{" "}
+                  Enter the {CODE_LENGTH}-digit code emailed to{" "}
                   <span className="break-all font-medium text-ink-2">{email.trim()}</span>.
                 </p>
 
@@ -153,10 +197,11 @@ export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
                   <input
                     value={code}
                     inputMode="numeric"
-                    maxLength={STAFF_DEMO_CODE.length}
+                    maxLength={CODE_LENGTH}
                     autoFocus
-                    aria-label={`${STAFF_DEMO_CODE.length}-digit code`}
-                    placeholder={"0".repeat(STAFF_DEMO_CODE.length)}
+                    autoComplete="one-time-code"
+                    aria-label={`${CODE_LENGTH}-digit code`}
+                    placeholder={"0".repeat(CODE_LENGTH)}
                     onChange={(e) => {
                       setCode(e.target.value.replace(/\D/g, ""));
                       setError(null);
@@ -183,7 +228,7 @@ export default function StaffLogin({ onSignIn }: { onSignIn: () => void }) {
                     disabled={busy !== null}
                     onClick={() => {
                       setStep("signin");
-                      setCode(STAFF_DEMO_CODE);
+                      setCode("");
                       setError(null);
                     }}
                   >

@@ -1,3 +1,5 @@
+import { accessToken } from "./api";
+import { fetchMe } from "./authApi";
 import { ORGANIZER, STAFF, type Account } from "./account";
 import type { Role } from "./roles";
 
@@ -9,6 +11,10 @@ import type { Role } from "./roles";
  * `/admin`. The address decides which sign-in you are shown, and a session
  * belongs to exactly one portal — so no screen anywhere switches between
  * roles. You sign out and sign in at the other address.
+ *
+ * The session is no longer something this app decides. The API issues a token
+ * pair, `lib/api.ts` keeps it, and the role on it comes from the account row
+ * on the server — read fresh, so access taken away there is access gone here.
  */
 export interface Session {
   role: Role;
@@ -34,48 +40,48 @@ export function pathForRole(role: Role): string {
  * The single access rule: a session may open its own portal and nothing else.
  * Checked on every render, not only at the door, so a pasted link or a Back
  * button cannot land someone in the other portal.
+ *
+ * This is the app's own check, and it is not the one that matters — the API
+ * enforces the same rule on every request, because a guard in a browser is a
+ * convenience, not a boundary. It is here so the wrong portal says so plainly
+ * instead of rendering empty screens full of 403s.
  */
 export const canOpen = (session: Session | null, portal: Role): boolean =>
   session !== null && session.role === portal;
 
+/** The demo identities, still used for placeholder text at the door. */
 export const accountFor = (role: Role): Account => (role === "staff" ? STAFF : ORGANIZER);
 
-/* ------------------------------------------------------------------ Storage
- * Per tab, so the console and the organizer portal can be open side by side
- * as two different people — which is also the quickest way to see the rule
- * working.
+/**
+ * The session this tab already has, if any.
+ *
+ * Asks the API rather than trusting anything stored locally: the token in
+ * sessionStorage says who was signed in, and only the server can say whether
+ * that is still true. Returns null when there is no token at all, so a fresh
+ * tab goes straight to the door without a round trip.
  */
-
-const KEY = "grab-partnership-session";
-
-export function loadSession(): Session | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.sessionStorage.getItem(KEY);
-    if (!raw) return null;
-    const saved = JSON.parse(raw) as { role?: unknown; account?: Partial<Account> };
-    const role = saved.role;
-    if (role !== "staff" && role !== "organizer") return null;
-    // An organizer may have registered, so their details are their own — the
-    // number they signed in with is the one that must survive a reload. The
-    // console's reviewer is fixed, and is read back from the one definition.
-    const stored = saved.account;
-    const account =
-      role === "organizer" && stored?.name && stored.phone
-        ? { ...ORGANIZER, ...stored, name: stored.name, phone: stored.phone }
-        : accountFor(role);
-    return { role, account };
-  } catch {
-    return null;
-  }
+export async function restoreSession(): Promise<Session | null> {
+  if (typeof window === "undefined" || !accessToken()) return null;
+  const me = await fetchMe();
+  if (!me) return null;
+  return { role: me.role, account: toAccount(me.account) };
 }
 
-export function saveSession(session: Session | null): void {
-  if (typeof window === "undefined") return;
-  try {
-    if (session) window.sessionStorage.setItem(KEY, JSON.stringify(session));
-    else window.sessionStorage.removeItem(KEY);
-  } catch {
-    // A browser with storage switched off still works; it just forgets on reload.
-  }
+/** The API's account, in the shape the screens already render. */
+export function toAccount(account: {
+  name: string;
+  org: string;
+  email: string;
+  phone?: string;
+  role: string;
+}): Account {
+  return {
+    name: account.name,
+    org: account.org,
+    email: account.email,
+    // The organizer's phone is optional on the server; the profile button has
+    // always shown a string, so an account without one shows an em dash.
+    phone: account.phone ?? "—",
+    role: account.role,
+  };
 }

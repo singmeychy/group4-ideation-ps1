@@ -1,0 +1,32 @@
+# Response headers for the built app.
+#
+# Read by Netlify and by Cloudflare Pages; other hosts want the same rules
+# written their own way (an nginx `add_header` block, say). It is a static
+# file, so `npm run dev` neither reads nor is affected by it — which is the
+# point: a Content-Security-Policy tight enough to be worth having tends to
+# break Vite's dev server, and the place to enforce one is the thing actually
+# serving the HTML.
+#
+# BEFORE DEPLOYING: `connect-src` below lists localhost. Replace it with the
+# deployed API's origin — the same value as VITE_API_URL — or every call the
+# app makes will be blocked.
+
+/*
+  # Stops the page being framed, which is what makes clickjacking possible.
+  X-Frame-Options: DENY
+  # A response typed as JSON is not run as a script, whatever it looks like.
+  X-Content-Type-Options: nosniff
+  # Internal paths, proposal ids and tokens never leave in a Referer header.
+  Referrer-Policy: no-referrer
+  # The app asks for no camera, microphone or location, so it may not have any.
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  # 'unsafe-inline' for style only: Tailwind injects a <style> element, and a
+  # style cannot run code. Scripts get no such exemption — that is the rule
+  # that makes an injected <script> useless, and it is the one worth keeping.
+  #
+  # accounts.google.com appears three times because Google's sign-in button is
+  # three things: a script, an iframe it draws itself in, and calls back to
+  # Google. Drop any of them and the button silently fails to appear. If you
+  # are not using Google sign-in, remove those entries rather than leave them.
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob: https://lh3.googleusercontent.com; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com; connect-src 'self' http://localhost:3000 https://accounts.google.com

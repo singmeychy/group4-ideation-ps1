@@ -77,7 +77,10 @@ export function toAccount(account: {
 }): Account {
   return {
     name: account.name,
-    org: account.org,
+    // Blank for an account created through Google, which says nothing about
+    // which organisation someone runs events for. Shown as a dash for the
+    // same reason as the phone: the screens render a string, not a gap.
+    org: account.org || "—",
     email: account.email,
     // The organizer's phone is optional on the server; the profile button has
     // always shown a string, so an account without one shows an em dash.

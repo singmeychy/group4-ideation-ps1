@@ -103,6 +103,25 @@ export const resendOrganizerCode = (email: string): Promise<{ sent: true }> =>
     anonymous: true,
   });
 
+/**
+ * Finishes Google's sign-in on the API, which is the only side that can.
+ *
+ * The ID token means nothing until a server checks its signature and who it
+ * was issued for; this just carries it. A first sign-in creates the organizer
+ * account, so there is no separate "register with Google".
+ */
+export async function signInWithGoogle(
+  credential: string,
+): Promise<Me["account"]> {
+  return keep(
+    await api<SignInResponse>("/auth/google", {
+      method: "POST",
+      body: { credential },
+      anonymous: true,
+    }),
+  );
+}
+
 /* ------------------------------------------------------------------- Staff */
 
 /** Checks the password and emails the second factor. 401 if it is wrong. */

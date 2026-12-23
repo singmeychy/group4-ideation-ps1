@@ -1,4 +1,11 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import Icon, { type IconName } from "./Icon";
 import { Button } from "./ui";
 import {
@@ -11,15 +18,16 @@ import {
   registerOrganizer,
   resendOrganizerCode,
   signInOrganizer,
+  signInWithGoogle,
   verifyOrganizerEmail,
 } from "../lib/authApi";
+import { googleConfigured, renderGoogleButton } from "../lib/googleSignIn";
 import { ApiError, isOffline } from "../lib/api";
 import { inputClass } from "../lib/styles";
 import grabLogo from "../assets/grab-logo.svg";
 import BrandPanel from "./BrandPanel";
 import { cn } from "../lib/cn";
 import { DIAL_CODE, formatPhone, isPhone } from "../lib/phone";
-
 
 const ORGANIZER_POINTS = [
   "Submit your event deck in minutes",
@@ -29,7 +37,8 @@ const ORGANIZER_POINTS = [
 
 type Mode = "signin" | "register" | "verify";
 
-type Busy = "signing-in" | "registering" | "verifying" | "resending" | null;
+type Busy =
+  "signing-in" | "registering" | "verifying" | "resending" | "google" | null;
 
 const MODES: { id: Mode; label: string }[] = [
   { id: "signin", label: "Sign in" },
@@ -71,6 +80,57 @@ export default function OrganizerAuth({
     setPassword(next === "register" ? "" : DEMO_ORGANIZER_PASSWORD);
   }
 
+  /**
+   * Google has handed back a token. The API decides what it is worth.
+   *
+   * `useCallback` because the effect below renders the button once and hands
+   * Google this function to keep; a new one on every keystroke would mean
+   * re-rendering the button on every keystroke.
+   */
+  const acceptGoogleCredential = useCallback(async (credential: string) => {
+    setError(null);
+    setNotice(null);
+    setBusy("google");
+    try {
+      onSignIn(await signInWithGoogle(credential));
+    } catch (err) {
+      fail(err);
+      setBusy(null);
+    }
+    // `fail` and `onSignIn` are stable for this screen's life: `fail` only
+    // closes over setState, and the parent passes `onSignIn` once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /**
+   * Draws Google's button, once, when the sign-in or register form is up.
+   *
+   * Not on the code screen: that step is about an address this app already
+   * knows, and offering a different identity there is an invitation to end up
+   * signed in as someone other than the account being confirmed.
+   */
+  useEffect(() => {
+    const slot = googleSlot.current;
+    if (!slot || !googleConfigured() || mode === "verify") return;
+    // Claimed before anything is awaited: the second development run starts
+    // long before the first one's button exists, and Google warns about being
+    // initialized twice — only the last call stays live.
+    if (drawnInto.current === slot) return;
+    drawnInto.current = slot;
+
+    renderGoogleButton(slot, (credential) => {
+      void acceptGoogleCredential(credential);
+    })
+      .then(() => setGoogleReady(true))
+      .catch(() => {
+        // No script, or no network. The password form below still works, so
+        // this is a missing option rather than something to shout about, and
+        // letting the box go means a later attempt can try again.
+        drawnInto.current = null;
+        setGoogleReady(false);
+      });
+  }, [mode, acceptGoogleCredential]);
+
   /** Whatever went wrong, as one sentence someone can act on. */
   function fail(err: unknown) {
     if (isOffline(err)) {
@@ -81,6 +141,19 @@ export default function OrganizerAuth({
       setError("Something went wrong. Try again.");
     }
   }
+
+  /** Where Google draws its own button. Null until that half is wanted. */
+  const googleSlot = useRef<HTMLDivElement | null>(null);
+  /**
+   * The box Google has already been given, rather than a plain "done" flag.
+   *
+   * React runs effects twice in development, and leaving the code screen
+   * unmounts this box and mounts a fresh one. Remembering the element itself
+   * answers both: the same box twice is the double-run and is skipped, a
+   * different box is a genuine remount and gets its button back.
+   */
+  const drawnInto = useRef<HTMLDivElement | null>(null);
+  const [googleReady, setGoogleReady] = useState(false);
 
   /** Hands the register flow over to the code screen. */
   function askForCode(address: string, why: string) {
@@ -365,20 +438,43 @@ export default function OrganizerAuth({
                   })}
                 </div>
 
-                {/* Google is shown but not wired: it is an identity provider
-                    the API does not accept yet, and a button that signed
-                    someone in without a token would hand them a session every
-                    request then rejects. Disabled beats pretending. */}
-                <button
-                  type="button"
-                  disabled
-                  title="Google sign-in is not connected yet"
-                  className="mt-4 inline-flex min-h-11 w-full cursor-not-allowed items-center justify-center gap-2.5 rounded-[10px] border border-line bg-surface px-4 text-sm font-medium text-ink-4 shadow-soft"
-                >
-                  <GoogleMark />
-                  Continue with Google
-                  <span className="text-[11px] font-normal">(coming soon)</span>
-                </button>
+                {/* Google renders its own button in here. Drawn by the
+                    effect above, so this is only ever an empty box with a
+                    width for Google to measure. */}
+                <div
+                  ref={googleSlot}
+                  className={cn(
+                    // Never `hidden`: Google measures this box to size its
+                    // button, and a display:none box measures zero. Empty, it
+                    // takes no height anyway, so the margin is what waits
+                    // until there is something to separate.
+                    "flex w-full justify-center overflow-hidden rounded-[10px]",
+                    googleReady && "mt-4",
+                    busy === "google" && "pointer-events-none opacity-60",
+                  )}
+                />
+
+                {/* Shown only when Google cannot be: no client id, offline,
+                    or a blocked script. Disabled and honest beats a button
+                    that looks ready and does nothing. */}
+                {!googleReady && (
+                  <button
+                    type="button"
+                    disabled
+                    title={
+                      googleConfigured()
+                        ? "Google sign-in could not be loaded"
+                        : "Google sign-in is not configured on this build"
+                    }
+                    className="mt-4 inline-flex min-h-11 w-full cursor-not-allowed items-center justify-center gap-2.5 rounded-[10px] border border-line bg-surface px-4 text-sm font-medium text-ink-4 shadow-soft"
+                  >
+                    <GoogleMark />
+                    Continue with Google
+                    <span className="text-[11px] font-normal">
+                      (unavailable)
+                    </span>
+                  </button>
+                )}
 
                 <div className="my-4 flex items-center gap-3">
                   <span className="h-px flex-1 bg-line" />
@@ -501,13 +597,15 @@ export default function OrganizerAuth({
                     disabled={working}
                     className="mt-1"
                   >
-                    {busy === "signing-in"
-                      ? "Signing in…"
-                      : busy === "registering"
-                        ? "Creating account…"
-                        : mode === "signin"
-                          ? "Sign in"
-                          : "Create account"}
+                    {busy === "google"
+                      ? "Signing in with Google…"
+                      : busy === "signing-in"
+                        ? "Signing in…"
+                        : busy === "registering"
+                          ? "Creating account…"
+                          : mode === "signin"
+                            ? "Sign in"
+                            : "Create account"}
                   </Button>
                 </form>
               </>

@@ -176,6 +176,8 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
 async function failureFrom(
   res: Response,
 ): Promise<{ message: string; code?: string }> {
+  if (res.status === 429) return { message: TOO_MANY };
+
   let code: string | undefined;
   try {
     const body = (await res.json()) as { message?: unknown; error?: unknown };
@@ -196,6 +198,16 @@ async function failureFrom(
     code,
   };
 }
+
+/**
+ * What a rate limit should say.
+ *
+ * The API's own words for this are "ThrottlerException: Too Many Requests",
+ * which tells someone who mistyped their password four times nothing they can
+ * use. Replaced here rather than on the server, because the server is right
+ * to be terse and this is the layer that talks to people.
+ */
+const TOO_MANY = "Too many attempts. Wait a few minutes and try again.";
 
 /** True when the API cannot be reached at all, as opposed to refusing. */
 export const isOffline = (err: unknown): boolean =>

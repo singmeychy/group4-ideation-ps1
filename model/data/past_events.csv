@@ -1,0 +1,71 @@
+event_id,event_name,event_type,event_date,guests,audience,booth,code_type,codes_issued,codes_claimed,total_discount_cost,source
+SYN-01,Future Ready Career Fair 2026,career-fair,2026-03-14,2500,students;young-pro,true,pct50,950,626,974.02,original
+SYN-02,Neon Mekong Music Festival,festival,2025-12-20,18000,mixed;young-pro,true,pct30,3200,1234,1189.44,original
+SYN-03,Engineering Sports & Fun Day,school,2026-03-07,900,students,true,pct50,300,205,315.31,original
+SYN-04,Phnom Penh City Night Run 2026,other,2026-02-07,4000,young-pro;mixed,true,pct30,1900,1078,1038.91,original
+SYN-05,Cambodia Digital Commerce Summit 2025,corporate,2025-11-18,600,business;young-pro,true,pct50,250,150,238.15,original
+SYN-07,K-Pop Cover Dance Night 2025,festival,2025-11-29,3000,students,false,pct30,400,204,184.12,original
+SYN-08,Water Festival Community Fair - Siem Reap,festival,2025-11-04,9000,families;mixed,true,pct30,2250,1106,1031.76,original
+SYN-09,Freshers' Welcome Night 2025,school,2025-10-04,1200,students,true,pct50,500,364,583.91,original
+SYN-10,Job & Internship Day,career-fair,2026-02-07,600,students,true,pct50,200,138,213.99,original
+SYN-11,National Robotics Challenge 2026,other,2026-04-25,800,students;families,true,pct50,350,228,368.54,original
+SYN-12,Siem Reap Hospitality Job Fair 2026,career-fair,2026-05-09,1800,young-pro;students,true,pct50,900,646,1022.2,original
+SYN-13,Pchum Ben Charity Fair,festival,2025-09-20,3000,families;mixed,true,pct30,1250,696,647.49,original
+SYN-14,Coastal Beats Sihanoukville 2026,festival,2026-04-14,25000,mixed;young-pro,true,pct30,5900,2073,1759.76,original
+SYN-16,Kampot Riverside Food & Craft Market,festival,2026-03-28,3500,families;mixed,true,pct30,1050,551,499.06,original
+SYN-17,Mekong Bike Ride for Clean Rivers,other,2026-01-10,700,young-pro;mixed,false,pct50,250,132,221.74,original
+SYN-18,Women in Tech Cambodia Forum 2026,corporate,2026-03-08,450,young-pro;students,true,pct50,250,149,245.72,original
+SYN-19,Inter-University Football Cup 2025,other,2025-12-01,6000,students,true,pct50,1550,914,1375.09,original
+SYN-20,Fintech Talk Series Vol. 3,corporate,2026-01-24,125,young-pro;students,false,pct30,150,93,86.92,original
+SYN-21,Unplugged Under the Stars,festival,2026-01-17,1500,young-pro,true,pct50,350,173,261.33,original
+SYN-22,Battle of the Bands 2026,other,2026-03-21,2000,students;young-pro,false,pct50,650,370,570.1,original
+SYN-23,Phnom Penh Pet Adoption Weekend,other,2026-02-21,2500,families,true,pct30,650,338,284.11,original
+SYN-24,Battambang University Culture Day,school,2026-01-24,1500,students,true,pct50,550,412,650.07,original
+ADD-001,Hospitality Careers Fair (Kampot),career-fair,2026-03-10,2610,students,true,pct30,1050,689,565.48,added
+ADD-002,Hospitality Careers Fair (Battambang),career-fair,2025-08-01,2212,young-pro,true,pct30,900,654,589.97,added
+ADD-003,Tech Jobs Expo (Sihanoukville),career-fair,2025-10-09,1078,young-pro,false,pct50,500,338,537.32,added
+ADD-004,Hospitality Careers Fair (Kampot),career-fair,2024-07-30,97,students,false,pct50,100,69,109.6,added
+ADD-005,Graduate Career Fair (Phnom Penh),career-fair,2026-01-21,342,students;young-pro,false,pct30,150,102,89.21,added
+ADD-006,Hospitality Careers Fair (Takeo),career-fair,2026-03-30,1471,young-pro,false,pct50,750,534,822.73,added
+ADD-007,Graduate Career Fair (Sihanoukville) [unusual: codes sent the morning of the event],career-fair,2025-01-10,2540,students;young-pro,false,pct50,1100,382,618.62,added
+ADD-008,Faculty Sports Day (Siem Reap),school,2025-11-11,324,students;families,false,pct30,150,112,100.98,added
+ADD-009,Faculty Sports Day (Battambang) [unusual: rained out],school,2024-10-13,60,students,false,pct30,100,26,24.07,added
+ADD-010,Science Fair (Sihanoukville),school,2025-06-17,507,students,false,pct50,250,188,281.68,added
+ADD-011,Graduation Night (Sihanoukville),school,2024-03-25,58,families,false,pct50,100,70,120.65,added
+ADD-012,Graduation Night (Takeo),school,2024-04-04,508,students,true,pct50,200,133,220.38,added
+ADD-013,Science Fair (Kratie),school,2025-02-17,65,students;families,true,pct50,100,66,101.13,added
+ADD-014,Freshers Week (Kampot),school,2024-09-03,60,families,true,pct50,100,71,116.04,added
+ADD-015,Lantern Festival (Kratie),festival,2025-04-27,17499,mixed,false,pct50,4650,2372,3800.43,added
+ADD-016,Riverside Music Night (Kratie),festival,2025-06-24,82,students;young-pro,true,pct50,100,54,82.8,added
+ADD-017,"Lantern Festival (Kampot) [unusual: remote venue, long rides]",festival,2024-10-23,1139,mixed,true,pct30,250,130,192.94,added
+ADD-018,Logistics Conference (Kratie),corporate,2025-08-23,146,business;young-pro,false,pct50,150,84,144.61,added
+ADD-019,Fintech Summit (Siem Reap),corporate,2026-04-02,58,business;young-pro,true,pct30,100,63,54.38,added
+ADD-020,Logistics Conference (Kratie),corporate,2026-01-06,485,business;young-pro,false,pct50,800,500,768.39,added
+ADD-021,HR Leaders Breakfast (Kratie),corporate,2024-12-15,1317,business;young-pro,false,pct30,600,385,377.49,added
+ADD-022,HR Leaders Breakfast (Sihanoukville),corporate,2024-12-21,712,business;young-pro,true,pct50,350,185,321.87,added
+ADD-023,Fintech Summit (Sihanoukville),corporate,2024-10-23,124,business,false,pct50,100,58,96.04,added
+ADD-024,Logistics Conference (Battambang),corporate,2026-04-16,199,young-pro,false,pct50,150,93,136.58,added
+ADD-025,Food Vlogger Tour (Siem Reap),kol,2025-05-06,1529,young-pro,false,pct50,450,206,344.22,added
+ADD-026,Gaming Streamer Meet & Greet (Sihanoukville),kol,2024-07-28,156,students;young-pro,false,pct50,100,46,74.01,added
+ADD-027,Creator Fan Meetup (Siem Reap),kol,2026-03-13,75,mixed,true,pct50,100,43,69.39,added
+ADD-028,Creator Fan Meetup (Kratie),kol,2025-10-15,3132,students;young-pro,true,pct50,1950,968,1593.54,added
+ADD-029,Beauty KOL Workshop (Phnom Penh),kol,2025-04-29,50,young-pro,true,pct50,100,48,78.54,added
+ADD-030,Beauty KOL Workshop (Kratie),kol,2026-04-20,909,young-pro,false,pct50,550,266,426.02,added
+ADD-031,Creator Fan Meetup (Takeo),kol,2024-06-17,78,young-pro,false,pct50,100,44,71.52,added
+ADD-032,Creator Fan Meetup (Kampot),kol,2025-04-20,63,young-pro,false,pct50,100,49,78.66,added
+ADD-033,Creator Fan Meetup (Siem Reap),kol,2025-09-29,312,students;young-pro,true,pct50,100,49,75.22,added
+ADD-034,Creator Fan Meetup (Battambang),kol,2025-11-06,60,mixed,false,pct30,100,41,38.48,added
+ADD-035,Wedding Reception (Battambang) [unusual: codes shared widely on social media],wedding,2025-06-12,1442,families;young-pro,true,pct50,400,388,629.63,added
+ADD-036,Wedding Reception (Takeo),wedding,2025-07-03,453,families;young-pro,false,pct50,150,102,162.0,added
+ADD-037,KOL Wedding (Takeo),wedding,2024-06-11,179,families;young-pro,false,pct50,100,58,89.82,added
+ADD-038,Wedding Reception (Battambang),wedding,2026-05-23,259,families,false,pct50,150,95,149.75,added
+ADD-039,Wedding Ceremony & Party (Kratie),wedding,2026-01-12,93,families,false,pct50,100,62,104.75,added
+ADD-040,Wedding Ceremony & Party (Phnom Penh),wedding,2025-06-12,69,families;young-pro,true,pct50,100,58,97.84,added
+ADD-041,KOL Wedding (Phnom Penh),wedding,2024-12-18,914,families;young-pro,false,pct30,450,261,218.86,added
+ADD-042,Wedding Reception (Battambang),wedding,2026-05-21,590,families,false,pct50,350,213,307.99,added
+ADD-043,Wedding Reception (Siem Reap),wedding,2025-11-05,132,families,false,pct30,100,60,53.26,added
+ADD-044,Wedding Reception (Takeo),wedding,2024-04-20,422,families;young-pro,false,pct50,100,67,107.59,added
+ADD-045,Charity Bazaar (Takeo),other,2025-02-21,89,families,true,pct50,100,52,79.93,added
+ADD-046,Coding Challenge (Siem Reap),other,2024-07-29,6971,young-pro;mixed,true,pct30,2050,1094,860.59,added
+ADD-047,Esports Cup (Takeo),other,2025-05-12,1631,young-pro;mixed,true,pct50,750,413,662.27,added
+ADD-048,Fun Run (Kratie) [unusual: organiser never handed most codes out],other,2026-05-15,378,young-pro;mixed,true,pct50,150,21,32.8,added

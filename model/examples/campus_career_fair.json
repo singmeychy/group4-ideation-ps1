@@ -1,0 +1,18 @@
+{
+  "event_name": "Campus Career Fair 2026 (example)",
+  "contact_email": "organiser@example.com",
+  "start_date": "2026-03-20",
+  "end_date": "2026-03-21",
+  "location": "Main Hall, Phnom Penh",
+  "key_ask": ["promo codes"],
+  "in_return": ["booth", "logo on posters", "social post"],
+  "visibility": "Grab booth at the main entrance, logo on all printed material",
+  "booth_spot": "entrance",
+  "summary": "Two-day career fair for final-year students and fresh graduates.",
+
+  "event_type": "career-fair",
+  "expected_guests": 1200,
+  "audience": ["students"],
+  "booth": true,
+  "code_type": "pct50"
+}

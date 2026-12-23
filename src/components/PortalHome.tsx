@@ -25,6 +25,11 @@ const offers: { icon: IconName; title: string }[] = [
  * The mini app's front page: who you are, the one action worth taking, then
  * what is already moving. Anything that needs the organizer comes first —
  * on a phone the top of the screen is the only space you can count on.
+ *
+ * On a desktop the same three pieces are dealt across the width instead of
+ * stacked: the banner gives its right half to the action, and what is live
+ * sits beside what Grab can offer, so the page ends near the edge of the
+ * window rather than halfway across it.
  */
 export default function PortalHome({ onNew, onOpenProposal, onSeeAll }: Props) {
   const { proposals } = useProposals();
@@ -33,77 +38,116 @@ export default function PortalHome({ onNew, onOpenProposal, onSeeAll }: Props) {
   const others = mine.filter((p) => !organizerProgress(p.status).action);
   const shown = [...todo, ...others].slice(0, 3);
 
+  /** Nothing is running yet: the offers take the width on their own. */
+  const split = shown.length > 0;
+
   return (
     <div className="min-w-0 space-y-5 pb-2">
       {/* The one thing this app is for. */}
-      <section className="relative overflow-hidden rounded-2xl bg-brand p-5 text-white">
+      <section className="relative overflow-hidden rounded-2xl bg-brand p-5 text-white @3xl:px-7 @3xl:py-7">
         <span
           aria-hidden
-          className="absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/[0.07]"
+          className="absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/[0.07] @3xl:h-56 @3xl:w-56 @3xl:-right-16 @3xl:-top-20"
         />
         <span
           aria-hidden
-          className="absolute -bottom-16 -right-2 h-28 w-28 rounded-full bg-white/[0.05]"
+          className="absolute -bottom-16 -right-2 h-28 w-28 rounded-full bg-white/[0.05] @3xl:h-44 @3xl:w-44"
         />
-        <div className="relative">
-          <p className="text-[19px] font-semibold leading-snug @md:text-[22px]">
-            Partner with Grab
-            <br />
-            for your event
-          </p>
-          <p className="mt-2 max-w-[22rem] text-[13px] leading-relaxed text-white/85">
-            Propose, get an offer and sign — all in one place.
-          </p>
-          <Button variant="onBrand" icon="clipboard" onClick={onNew} className="mt-4">
+        <div className="relative flex flex-col gap-4 @3xl:flex-row @3xl:items-center @3xl:justify-between @3xl:gap-8">
+          <div className="min-w-0">
+            <p className="text-[19px] font-semibold leading-snug @md:text-[22px] @3xl:text-[26px]">
+              Partner with Grab
+              <br className="@3xl:hidden" />
+              <span className="hidden @3xl:inline"> </span>
+              for your event
+            </p>
+            <p className="mt-2 max-w-[22rem] text-[13px] leading-relaxed text-white/85 @3xl:max-w-[34rem] @3xl:text-[14px]">
+              Propose, get an offer and sign — all in one place.
+            </p>
+          </div>
+          <Button
+            variant="onBrand"
+            icon="clipboard"
+            onClick={onNew}
+            className="shrink-0 @3xl:mt-0"
+          >
             Start a proposal
           </Button>
         </div>
       </section>
 
-      {shown.length > 0 && (
-        <section>
-          <SectionTitle
-            hint={
-              mine.length > shown.length ? (
-                <button
-                  onClick={onSeeAll}
-                  className="font-medium text-brand-dark hover:underline"
-                >
-                  See all {mine.length}
-                </button>
-              ) : undefined
-            }
+      <div
+        className={cn(
+          "grid min-w-0 gap-5",
+          split && "@4xl:grid-cols-[minmax(0,1fr)_22rem] @4xl:items-start"
+        )}
+      >
+        {split && (
+          <section className="min-w-0">
+            <SectionTitle
+              hint={
+                mine.length > shown.length ? (
+                  <button
+                    onClick={onSeeAll}
+                    className="font-medium text-brand-dark hover:underline"
+                  >
+                    See all {mine.length}
+                  </button>
+                ) : undefined
+              }
+            >
+              My proposals
+            </SectionTitle>
+            <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+              {shown.map((p) => (
+                <ProposalRow key={p.id} proposal={p} onOpen={() => onOpenProposal(p.id)} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="min-w-0">
+          <SectionTitle>What Grab can offer</SectionTitle>
+          {/* Beside the proposals it is a column, so each line gets a whole
+              row to itself; on its own it spreads back out into cards. */}
+          <div
+            className={cn(
+              "grid gap-2.5",
+              split
+                ? "grid-cols-2 @4xl:grid-cols-1 @4xl:gap-0 @4xl:divide-y @4xl:divide-line @4xl:overflow-hidden @4xl:rounded-2xl @4xl:border @4xl:border-line @4xl:bg-surface"
+                : "grid-cols-2 @3xl:grid-cols-4"
+            )}
           >
-            My proposals
-          </SectionTitle>
-          <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
-            {shown.map((p) => (
-              <ProposalRow key={p.id} proposal={p} onOpen={() => onOpenProposal(p.id)} />
+            {offers.map((s) => (
+              <div
+                key={s.title}
+                className={cn(
+                  "rounded-2xl border border-line bg-surface p-3.5",
+                  split &&
+                    "@4xl:flex @4xl:items-center @4xl:gap-3 @4xl:rounded-none @4xl:border-0 @4xl:px-3.5 @4xl:py-3"
+                )}
+              >
+                <span
+                  className={cn(
+                    "grid h-9 w-9 place-items-center rounded-xl bg-brand-soft text-brand-dark",
+                    split && "@4xl:shrink-0"
+                  )}
+                >
+                  <Icon name={s.icon} size={17} />
+                </span>
+                <p
+                  className={cn(
+                    "mt-2.5 text-[12.5px] font-medium leading-snug text-ink",
+                    split && "@4xl:mt-0 @4xl:text-[13px]"
+                  )}
+                >
+                  {s.title}
+                </p>
+              </div>
             ))}
           </div>
         </section>
-      )}
-
-      <section>
-        <SectionTitle>What Grab can offer</SectionTitle>
-        <div className="grid grid-cols-2 gap-2.5 @3xl:grid-cols-4">
-          {offers.map((s) => (
-            <div
-              key={s.title}
-              className="rounded-2xl border border-line bg-surface p-3.5"
-            >
-              <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-soft text-brand-dark">
-                <Icon name={s.icon} size={17} />
-              </span>
-              <p className="mt-2.5 text-[12.5px] font-medium leading-snug text-ink">
-                {s.title}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-   
+      </div>
     </div>
   );
 }

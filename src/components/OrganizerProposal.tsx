@@ -31,13 +31,27 @@ export default function OrganizerProposal({ proposalId, onOpenChat }: Props) {
   const s = organizerStatus[p.status];
   const progress = organizerProgress(p.status);
 
+  const facts: { label: string; value: string }[] = [
+    { label: "When", value: formatDates(p.date, p.endDate) },
+    { label: "Where", value: p.location },
+    { label: "Audience", value: `${p.audienceSize.toLocaleString()} · ${p.audienceType}` },
+    { label: "Reference", value: proposalRef(p.id) },
+  ];
+
   return (
-    <div className="space-y-5">
-      <Card className="p-4 @md:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+    /*
+     * Two things are going on here, and on a wide screen they stop taking
+     * turns: what the proposal IS — the name, the facts, where it has got to
+     * — settles into a rail that stays put, while the column beside it holds
+     * the only thing that changes, which is whatever the organizer can do
+     * about it now. Stacked, as on a phone, the rail is simply the header.
+     */
+    <div className="@4xl:grid @4xl:grid-cols-[minmax(0,1fr)_20rem] @4xl:items-start @4xl:gap-5">
+      <Card className="p-4 @md:p-5 @4xl:col-start-2 @4xl:row-start-1 @4xl:p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3 @4xl:flex-col @4xl:gap-2">
           <div className="min-w-0">
             <h2 className="text-[18px] font-semibold leading-tight text-ink">{p.eventName}</h2>
-            <p className="mt-1 text-[13px] text-ink-3">
+            <p className="mt-1 text-[13px] text-ink-3 @4xl:hidden">
               {formatDates(p.date, p.endDate)} · {p.location} · {proposalRef(p.id)}
             </p>
           </div>
@@ -46,10 +60,30 @@ export default function OrganizerProposal({ proposalId, onOpenChat }: Props) {
             {!p.agreement?.signedAt && <Badge tone={s.tone}>{s.label}</Badge>}
           </div>
         </div>
+
         <Timeline progress={progress} />
+
+        {/* The facts only earn their own lines once there is a rail to put
+            them in; above that they stay the one line under the title. */}
+        <dl className="mt-4 hidden border-t border-line pt-3 @4xl:block">
+          {facts.map((f) => (
+            <div key={f.label} className="flex gap-3 py-1.5 text-[12.5px]">
+              <dt className="w-[4.5rem] shrink-0 text-ink-4">{f.label}</dt>
+              <dd className="min-w-0 flex-1 text-ink-2">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <div className="mt-3 hidden @4xl:block">
+          <Button block variant="secondary" size="sm" icon="chat" onClick={onOpenChat}>
+            Message Grab
+          </Button>
+        </div>
       </Card>
 
-      <StagePanel proposal={p} onOpenChat={onOpenChat} />
+      <div className="mt-5 min-w-0 space-y-5 @4xl:col-start-1 @4xl:row-start-1 @4xl:mt-0">
+        <StagePanel proposal={p} onOpenChat={onOpenChat} />
+      </div>
     </div>
   );
 }

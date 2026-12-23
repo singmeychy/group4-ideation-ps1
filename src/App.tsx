@@ -1,65 +1,121 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { ProposalProvider } from "./context/ProposalContext";
-import RoleSwitcher from "./components/RoleSwitcher";
-import OrganizerPage from "./pages/OrganizerPage";
+import OrganizerAuth from "./components/OrganizerAuth";
+import StaffLogin from "./components/StaffLogin";
+import NoAccess from "./components/NoAccess";
+import OrganizerPortal from "./components/OrganizerPortal";
 import StaffPage from "./pages/StaffPage";
-import type { Device, Role } from "./lib/roles";
-import { cn } from "./lib/cn";
+import type { Account } from "./lib/account";
+import type { Role } from "./lib/roles";
+import {
+  accountFor,
+  canOpen,
+  loadSession,
+  pathForRole,
+  portalFromPath,
+  saveSession,
+  type Session,
+} from "./lib/session";
 
 /**
- * A link shared out of the mini app (?view=desktop) should open the portal the
- * way a computer would show it, not the phone mockup.
+ * Two portals behind one build, told apart by the address:
+ *
+ *   /        the organizer's Event Partner Portal
+ *   /admin   the internal partnership admin console
+ *
+ * Each address shows its own sign-in and nothing else — no screen offers a
+ * way across — and a session only ever opens the portal it belongs to.
+ *
+ * The organizer portal is a responsive web app, built to be embedded in the
+ * Grab app later as a mini app; nothing here simulates the Grab app itself.
  */
-function deviceFromUrl(): Device {
-  if (typeof window === "undefined") return "phone";
-  return new URLSearchParams(window.location.search).get("view") === "desktop"
-    ? "desktop"
-    : "phone";
-}
-
 export default function App() {
-  const [role, setRole] = useState<Role>("organizer");
-  /** Which door the organizer demo comes through: the Grab app, or a browser. */
-  const [device, setDevice] = useState<Device>(deviceFromUrl);
+  /** Which portal this address asks for. */
+  const [portal, setPortal] = useState<Role>(portalFromPath);
+  const [session, setSession] = useState<Session | null>(loadSession);
+
+  // The browser's own Back and Forward move between the two doors.
+  useEffect(() => {
+    const onPop = () => setPortal(portalFromPath());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  function goToPortal(next: Role) {
+    window.history.pushState(null, "", pathForRole(next));
+    setPortal(next);
+  }
+
+  /** An organizer brings their own account; the console's reviewer is fixed. */
+  function signIn(role: Role, account?: Account) {
+    const next: Session = { role, account: account ?? accountFor(role) };
+    saveSession(next);
+    setSession(next);
+  }
+
+  function signOut() {
+    saveSession(null);
+    setSession(null);
+  }
 
   return (
     <ProposalProvider>
-      <div className="flex h-dvh flex-col bg-canvas">
-        <RoleSwitcher
-          role={role}
-          onChange={setRole}
-          device={device}
-          onDeviceChange={setDevice}
+      <div className="h-dvh bg-canvas">
+        <Gate
+          portal={portal}
+          session={session}
+          onSignIn={signIn}
+          onSignOut={signOut}
+          onGoToPortal={goToPortal}
         />
-
-        {/*
-          Both roles stay mounted and the inactive one is hidden, so
-          switching roles mid-demo never loses the screen you were on.
-        */}
-        <main className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
-          <RoleView active={role === "organizer"}>
-            <OrganizerPage device={device} />
-          </RoleView>
-
-          <RoleView active={role === "staff"}>
-            <StaffPage />
-          </RoleView>
-        </main>
       </div>
     </ProposalProvider>
   );
 }
 
-function RoleView({
-  active,
-  children,
+/**
+ * The access check, in one place and on every render: no session shows that
+ * portal's door, the wrong role is refused, and only a matching session gets
+ * the screens behind it.
+ */
+function Gate({
+  portal,
+  session,
+  onSignIn,
+  onSignOut,
+  onGoToPortal,
 }: {
-  active: boolean;
-  children: ReactNode;
+  portal: Role;
+  session: Session | null;
+  onSignIn: (role: Role, account?: Account) => void;
+  onSignOut: () => void;
+  onGoToPortal: (role: Role) => void;
 }) {
-  return (
-    <div className={cn("h-full", !active && "hidden")} aria-hidden={!active}>
-      {children}
+  // The address alone decides which sign-in you are shown.
+  if (!session) {
+    return portal === "staff" ? (
+      <StaffLogin onSignIn={() => onSignIn("staff")} />
+    ) : (
+      <OrganizerAuth onSignIn={(account) => onSignIn("organizer", account)} />
+    );
+  }
+
+  if (!canOpen(session, portal)) {
+    return (
+      <NoAccess
+        session={session}
+        portal={portal}
+        onGoToMyPortal={() => onGoToPortal(session.role)}
+        onSignOut={onSignOut}
+      />
+    );
+  }
+
+  return portal === "staff" ? (
+    <StaffPage onSignOut={onSignOut} />
+  ) : (
+    <div className="h-full">
+      <OrganizerPortal account={session.account} onSignOut={onSignOut} />
     </div>
   );
 }

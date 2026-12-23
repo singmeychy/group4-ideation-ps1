@@ -32,10 +32,6 @@ export default function StaffAgreements({
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-xl font-medium text-ink">Agreements</h2>
-      </div>
-
       {list.length === 0 ? (
         <Card>
           <EmptyState icon="file" title="No agreements yet">

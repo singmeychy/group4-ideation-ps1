@@ -33,17 +33,13 @@ export default function StaffApprovals({
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-xl font-medium text-ink">Approvals</h2>
-      </div>
-
       {just && (
         <div className="animate-rise flex flex-wrap items-center gap-2 rounded-card border border-line bg-surface px-3.5 py-2.5 shadow-soft">
           <Icon name={just.approved ? "check-circle" : "arrow-left"} size={16} className="shrink-0 text-ink-3" />
           <p className="min-w-0 flex-1 text-[13px] text-ink-2">
             <span className="font-medium">{just.name}</span>{" "}
             {just.approved
-              ? "approved — the AI drafted the agreement from the standard template."
+              ? "approved — EventDesk AI drafted the agreement from the standard template."
               : "sent back to review."}
           </p>
           {just.approved && (

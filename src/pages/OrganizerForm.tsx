@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useProposals } from "../context/proposalStore";
 import { SPONSOR_TIERS, type PartnerKind, type Proposal, type SponsorTier } from "../types/proposal";
 import { BOOTH_SPOTS, PARTNER_KINDS, VISIBILITY_LABELS, suggestedCodes } from "../lib/partner";
 import Icon, { type IconName } from "../components/Icon";
-import { AiLabel, Button, Meter } from "../components/ui";
+import { Button } from "../components/ui";
 import { cn } from "../lib/cn";
 import { eventDays, formatDates, isoFromToday } from "../lib/dates";
 
 interface Props {
+  /** The signed-in organizer's address — where Grab replies. */
+  accountEmail: string;
   onSubmitted: () => void;
 }
 
@@ -47,10 +49,50 @@ const visibilityOptions: Option[] = Object.entries(VISIBILITY_LABELS).map(([id, 
 
 const boothOptions: Option[] = Object.keys(BOOTH_SPOTS).map((id) => ({ id, label: id }));
 
-const STEPS = ["Upload", "Your event", "What you need", "What Grab gets"];
+const STEPS: { label: string; hint: string }[] = [
+  { label: "What to include", hint: "5 quick essentials" },
+  { label: "Upload", hint: "Proposal" },
+  { label: "Review & submit", hint: "Verify & send" },
+];
 
-/** The signed-in organizer — their email comes from the account. */
-const ACCOUNT_EMAIL = "events@brightstage.asia";
+/** What a proposal PDF should cover, and what the AI pulls out of each part. */
+const CHECKLIST: { icon: IconName; title: string; detail: string; tags: string[] }[] = [
+  {
+    icon: "calendar",
+    title: "The event itself",
+    detail: "Basic overview so Grab knows what you're running.",
+    tags: ["Name", "Type", "Dates", "Venue"],
+  },
+  {
+    icon: "users",
+    title: "Who is coming",
+    detail: "Expected turnout and attendee profile.",
+    tags: ["Guest count", "Audience"],
+  },
+  {
+    icon: "ticket",
+    title: "What you need from Grab",
+    detail: "How Grab can support your guests on event day.",
+    tags: ["Promo codes", "Pickup point", "Sponsorship"],
+  },
+  {
+    icon: "handshake",
+    title: "What Grab gets back",
+    detail: "Brand presence and visibility at your event.",
+    tags: ["Booth", "Logo", "Banners", "Mentions"],
+  },
+  {
+    icon: "mail",
+    title: "Who to reply to",
+    detail: "Organizer contact details for follow-ups.",
+    tags: ["Contact name", "Email"],
+  },
+];
+
+const formatBytes = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
 /**
  * What "reading" the PDF finds. A stand-in for document extraction: the
@@ -74,20 +116,96 @@ const SAMPLE = {
 
 type FieldKey = "kind" | "eventName" | "date" | "sizeId" | "location" | "visibility" | "boothSpot";
 
-const FIELD_NAMES: Record<FieldKey, string> = {
-  kind: "Event type",
-  eventName: "Event name",
-  date: "Dates",
-  sizeId: "Guest count",
-  location: "Venue",
-  visibility: "Visibility",
-  boothSpot: "Booth spot",
-};
+interface Fact {
+  /** Stable id — also the row's DOM id, so a gap chip can scroll to it. */
+  key: string;
+  label: string;
+  value: string;
+  /** Read from the PDF by AI — marked so the organizer knows to check it. */
+  ai?: boolean;
+  /** Blank is fine; no warning, no "Add this". */
+  optional?: boolean;
+  /** The input that corrects this answer, shown in place of the row. */
+  control: ReactNode;
+}
 
 const labelsOf = (options: Option[], ids: string[]) =>
   options.filter((o) => ids.includes(o.id)).map((o) => o.label);
 
-export default function OrganizerForm({ onSubmitted }: Props) {
+/** "a, b and c" — a list a person would read out. */
+const sentenceList = (items: string[]) =>
+  items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/** "a career fair", "an influencer event" — so the draft reads as a sentence. */
+const withArticle = (noun: string) => `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
+
+interface DraftInput {
+  kind: PartnerKind | "";
+  eventName: string;
+  date: string;
+  endDate: string;
+  sizeId: string;
+  location: string;
+  audienceType: string;
+  askIds: string[];
+  note: string;
+  tier?: SponsorTier;
+  visibility: string[];
+  boothSpot: string;
+  offerNote: string;
+}
+
+/**
+ * The proposal written out as prose, from the answers given so far. The
+ * organizer reads this on the review step and rewrites it in their own
+ * words — it is the one part of the submission that is not a field, so it
+ * is where anything the form never asked about can still be said.
+ */
+function draftSummary(v: DraftInput): string {
+  const name = v.eventName.trim() || "Our event";
+  const kindLabel = v.kind ? withArticle(lower(PARTNER_KINDS[v.kind].label)) : "an event";
+  const guests = sizeOptions.find((o) => o.id === v.sizeId)?.label.toLowerCase();
+
+  const opening = [
+    `${name} is ${kindLabel}`,
+    v.location.trim() ? ` at ${v.location.trim()}` : "",
+    v.date ? ` on ${formatDates(v.date, v.endDate || undefined)}` : "",
+    guests ? `. We expect ${guests} guests` : "",
+    v.audienceType.trim()
+      ? `, mostly ${sentenceList(
+          v.audienceType
+            .split(",")
+            .map((part) => lower(part.trim()))
+            .filter(Boolean)
+        )}`
+      : "",
+    ".",
+  ].join("");
+
+  const asks = labelsOf(askOptions, v.askIds).map(lower);
+  const tierLabel = SPONSOR_TIERS.find((o) => o.id === v.tier)?.label;
+  const askLine = [
+    asks.length ? `We are asking Grab for ${sentenceList(asks)}` : "We are asking Grab to partner with us",
+    tierLabel ? ` as a ${lower(tierLabel)} sponsor` : "",
+    ".",
+  ].join("");
+  const ask = [askLine, v.note.trim()].filter(Boolean).join("\n");
+
+  const offers = labelsOf(visibilityOptions, v.visibility).map(lower);
+  const back = [
+    offers.length ? `In return Grab gets ${sentenceList(offers)}.` : "",
+    v.boothSpot ? `The booth would go at the ${lower(v.boothSpot)}.` : "",
+    v.offerNote.trim(),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return [opening, ask, back].filter(Boolean).join("\n\n");
+}
+
+export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
   const { dispatch } = useProposals();
 
   const [step, setStep] = useState(0);
@@ -104,12 +222,27 @@ export default function OrganizerForm({ onSubmitted }: Props) {
   const [offerNote, setOfferNote] = useState("");
   const [visibility, setVisibility] = useState<string[]>([]);
   const [boothSpot, setBoothSpot] = useState("");
-  const [email, setEmail] = useState(ACCOUNT_EMAIL);
+  // An account made with a phone number alone carries "—" for an address,
+  // which is a placeholder to read, not something to edit: start it blank
+  // and the review step asks for it like any other missing answer.
+  const [email, setEmail] = useState(accountEmail === "—" ? "" : accountEmail);
   /** The real file, so the Grab team opens the document, not just its name. */
   const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [reading, setReading] = useState(false);
-  /** Fields the PDF filled, and the ones it could not find. */
-  const [extracted, setExtracted] = useState<{ filled: number; missing: FieldKey[] } | null>(null);
+  /**
+   * The proposal in prose. AI keeps it in step with the answers until the
+   * organizer types in it; after that their words stand and the AI version
+   * is only one tap away again.
+   */
+  /** The one answer being corrected, if any — key of a row in `groups`. */
+  const [editing, setEditing] = useState<string | null>(null);
+  /** The scrolling pane this form sits in, so each step can start at the top. */
+  const root = useRef<HTMLDivElement>(null);
+  /** Which answers the AI filled, and the ones it could not find. */
+  const [extracted, setExtracted] = useState<
+    { filled: number; missing: FieldKey[]; found: string[] } | null
+  >(null);
 
   const wantsBooth = visibility.includes("booth");
 
@@ -129,15 +262,65 @@ export default function OrganizerForm({ onSubmitted }: Props) {
       setVisibility(SAMPLE.visibility);
       setBoothSpot(SAMPLE.boothSpot);
       setOfferNote(SAMPLE.offerNote);
-      setExtracted({ filled: 9, missing: ["sizeId", "boothSpot"] });
+      setExtracted({
+        filled: 9,
+        missing: ["sizeId", "boothSpot"],
+        found: [
+          "kind",
+          "eventName",
+          "date",
+          "location",
+          "audienceType",
+          "askIds",
+          "note",
+          "visibility",
+          "offerNote",
+        ],
+      });
       setReading(false);
-      setStep(1);
+      setStep(2);
     }, 1500);
     return () => clearTimeout(timer);
   }, [reading]);
 
+  const draftInput: DraftInput = {
+    kind,
+    eventName,
+    date,
+    endDate,
+    sizeId,
+    location,
+    audienceType,
+    askIds,
+    note,
+    tier,
+    visibility,
+    boothSpot,
+    offerNote,
+  };
+  const aiDraft = draftSummary(draftInput);
+  /** The prose summary sent with the application, drafted by the AI. */
+  const summaryValue = aiDraft;
+
+  // Each step starts at the top: carrying the last one's scroll position
+  // drops people into the middle of the next screen.
+  useEffect(() => {
+    root.current?.closest(".scroll-quiet")?.scrollTo({ top: 0 });
+  }, [step]);
+
+  /** Open a row for editing and bring it into view, from anywhere on the page. */
+  function editFact(key: string) {
+    setEditing(key);
+    requestAnimationFrame(() => {
+      const row = document.getElementById(`fact-${key}`);
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      row?.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+    });
+  }
+
   function pickFile(f: File | null) {
     if (!f) return;
+    if (f.type && f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) return;
     setFile(f);
     // A second upload swaps the document but keeps answers already checked.
     if (!extracted) setReading(true);
@@ -154,16 +337,285 @@ export default function OrganizerForm({ onSubmitted }: Props) {
   };
   /** Still empty and not found in the PDF — highlighted until answered. */
   const missing = (key: FieldKey) => !!extracted?.missing.includes(key) && !values[key];
-  const stillMissing = (extracted?.missing ?? []).filter((k) => !values[k]);
 
-  const stepDone = [
-    file !== null && !reading,
-    values.kind && values.eventName && values.date && values.sizeId && values.location,
-    note.trim().length > 0,
-    values.visibility && values.boothSpot && /\S+@\S+\.\S+/.test(email),
-  ];
+  const readyToSend =
+    values.kind &&
+    values.eventName &&
+    values.date &&
+    values.sizeId &&
+    values.location &&
+    note.trim().length > 0 &&
+    values.visibility &&
+    values.boothSpot &&
+    /\S+@\S+\.\S+/.test(email);
+
+  const stepDone = [true, file !== null && !reading, readyToSend];
 
   const isLast = step === STEPS.length - 1;
+
+  /* ---------------------------------------------------- Review summary
+   * Every answer on one page. Each group reads as a list until it is
+   * opened, and opens onto the real inputs — so a wrong answer is fixed
+   * where it is read, with no walk back through the form.
+   */
+  const aiFilled = (key: string) => extracted?.found.includes(key) ?? false;
+
+  /**
+   * Everything the AI pulled out, as facts to proofread rather than fields
+   * to fill. Each carries the control that corrects it, opened one at a
+   * time and in place, so the page never turns back into a form.
+   */
+  const groups: { title: string; icon: IconName; facts: Fact[] }[] = [
+    {
+      title: "Your event",
+      icon: "calendar",
+      facts: [
+        {
+          key: "kind",
+          label: "Event type",
+          value: kind ? PARTNER_KINDS[kind].label : "",
+          ai: aiFilled("kind"),
+          control: (
+            <Select
+              label="What kind of event?"
+              placeholder="Choose one"
+              options={kindOptions}
+              value={kind}
+              onChange={(id) => setKind(id as PartnerKind)}
+              missing={missing("kind")}
+            />
+          ),
+        },
+        {
+          key: "eventName",
+          label: "Event name",
+          value: eventName.trim(),
+          ai: aiFilled("eventName"),
+          control: (
+            <Field
+              label="Event name"
+              value={eventName}
+              onChange={setEventName}
+              placeholder="Campus Career Fair"
+              missing={missing("eventName")}
+            />
+          ),
+        },
+        {
+          key: "dates",
+          label: "Dates",
+          value: date ? formatDates(date, endDate || undefined) : "",
+          ai: aiFilled("date"),
+          control: (
+            <DateRange
+              start={date}
+              end={endDate}
+              onChange={(from, to) => {
+                setDate(from);
+                setEndDate(to);
+              }}
+            />
+          ),
+        },
+        {
+          key: "sizeId",
+          label: "Guests",
+          value: sizeOptions.find((o) => o.id === sizeId)?.label ?? "",
+          ai: aiFilled("sizeId"),
+          control: (
+            <Select
+              label="How many guests?"
+              placeholder="Choose a range"
+              options={sizeOptions}
+              value={sizeId}
+              onChange={setSizeId}
+              missing={missing("sizeId")}
+            />
+          ),
+        },
+        {
+          key: "location",
+          label: "Venue",
+          value: location.trim(),
+          ai: aiFilled("location"),
+          control: (
+            <Field
+              label="Where is it?"
+              value={location}
+              onChange={setLocation}
+              placeholder="Venue, city"
+              missing={missing("location")}
+            />
+          ),
+        },
+        {
+          key: "audienceType",
+          label: "Audience",
+          value: audienceType.trim(),
+          ai: aiFilled("audienceType"),
+          optional: true,
+          control: (
+            <Field
+              label="Who is coming?"
+              optional
+              value={audienceType}
+              onChange={setAudienceType}
+              placeholder="University students, young professionals"
+            />
+          ),
+        },
+      ],
+    },
+    {
+      title: "What you need from Grab",
+      icon: "ticket",
+      facts: [
+        {
+          key: "tier",
+          label: "Sponsorship",
+          value: SPONSOR_TIERS.find((o) => o.id === tier)?.label ?? "",
+          optional: true,
+          control: (
+            <div>
+              <p className="text-[12px] font-medium text-ink-2">Type of sponsorship</p>
+              <div className="mt-1.5 grid grid-cols-3 gap-2">
+                {SPONSOR_TIERS.map((o) => {
+                  const on = tier === o.id;
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setTier(on ? undefined : o.id)}
+                      className={cn(
+                        "min-h-11 rounded-xl border px-2 text-[13px] transition-colors",
+                        on
+                          ? "border-brand bg-brand-soft font-medium text-brand-dark"
+                          : "border-line bg-surface text-ink-2 hover:border-ink-4"
+                      )}
+                    >
+                      {o.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ),
+        },
+        {
+          key: "askIds",
+          label: "Key ask",
+          value: labelsOf(askOptions, askIds).join(", "),
+          ai: aiFilled("askIds"),
+          control: (
+            <MultiSelect
+              label="Your key ask"
+              placeholder="Select all that apply"
+              options={askOptions}
+              selected={askIds}
+              onToggle={(id) => setAskIds(toggle(askIds, id))}
+            />
+          ),
+        },
+        {
+          key: "note",
+          label: "Details",
+          value: note.trim(),
+          ai: aiFilled("note"),
+          control: (
+            <TextArea
+              label="Details"
+              required
+              value={note}
+              onChange={setNote}
+              placeholder={"• How guests will use the codes\n• Where pickups happen\n• Anything else you need"}
+            />
+          ),
+        },
+      ],
+    },
+    {
+      title: "What Grab gets back",
+      icon: "handshake",
+      facts: [
+        {
+          key: "visibility",
+          label: "Visibility",
+          value: labelsOf(visibilityOptions, visibility).join(", "),
+          ai: aiFilled("visibility"),
+          control: (
+            <MultiSelect
+              label="Visibility you can offer"
+              placeholder="Choose all you can offer"
+              options={visibilityOptions}
+              selected={visibility}
+              onToggle={(id) => setVisibility(toggle(visibility, id))}
+              missing={missing("visibility")}
+            />
+          ),
+        },
+        ...(wantsBooth
+          ? [
+              {
+                key: "boothSpot",
+                label: "Booth spot",
+                value: boothOptions.find((o) => o.id === boothSpot)?.label ?? "",
+                ai: aiFilled("boothSpot"),
+                control: (
+                  <Select
+                    label="Where would the booth go?"
+                    placeholder="Choose a spot"
+                    options={boothOptions}
+                    value={boothSpot}
+                    onChange={setBoothSpot}
+                    missing={missing("boothSpot")}
+                  />
+                ),
+              },
+            ]
+          : []),
+        {
+          key: "offerNote",
+          label: "Note",
+          value: offerNote.trim(),
+          ai: aiFilled("offerNote"),
+          optional: true,
+          control: (
+            <TextArea
+              label="Add a note"
+              optional
+              value={offerNote}
+              onChange={setOfferNote}
+              placeholder="Anything else you can offer Grab?"
+            />
+          ),
+        },
+      ],
+    },
+    {
+      title: "Who Grab replies to",
+      icon: "mail",
+      facts: [
+        {
+          key: "email",
+          label: "Email",
+          value: /\S+@\S+\.\S+/.test(email) ? email.trim() : "",
+          control: (
+            <Field
+              label="Your email"
+              type="email"
+              value={email}
+              onChange={setEmail}
+              placeholder="name@organizer.com"
+            />
+          ),
+        },
+      ],
+    },
+  ];
+
+  /** Required answers still blank — the only thing standing between them and send. */
+  const gaps = groups.flatMap((g) => g.facts).filter((f) => !f.optional && !f.value);
 
   function handleSubmit() {
     if (!file) return;
@@ -195,6 +647,7 @@ export default function OrganizerForm({ onSubmitted }: Props) {
       cadence: PARTNER_KINDS[(kind || "other") as PartnerKind].cadence,
       service: "ride",
       sponsorTier: tier,
+      summary: summaryValue.trim() || undefined,
       attachment: { name: file.name, size: file.size, url: URL.createObjectURL(file) },
       status: "submitted",
       history: [{ status: "submitted", at: now }],
@@ -206,233 +659,290 @@ export default function OrganizerForm({ onSubmitted }: Props) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-[14px] font-medium text-ink">{STEPS[step]}</p>
-        <span className="tnum shrink-0 rounded-full bg-muted-soft px-2.5 py-1 text-[12px] font-medium text-ink-3">
-          Step {step + 1} of {STEPS.length}
-        </span>
-      </div>
-      <Meter value={((step + (stepDone[step] ? 1 : 0)) / STEPS.length) * 100} />
-
-      {/* After the PDF is read: what was filled, and what still needs an answer. */}
-      {step > 0 && extracted && (
-        <div
-          className={cn(
-            "flex items-start gap-2.5 rounded-card border p-3.5",
-            stillMissing.length ? "border-warn-line bg-warn-soft/60" : "border-brand-line bg-brand-soft"
-          )}
-        >
-          <Icon
-            name={stillMissing.length ? "info" : "check-circle"}
-            size={16}
-            className={cn("mt-px shrink-0", stillMissing.length ? "text-warn" : "text-brand-dark")}
-          />
-          <div className="min-w-0 text-[13px] text-ink-2">
-            <p className="flex flex-wrap items-center gap-2 font-medium text-ink">
-              Check these details
-              <AiLabel />
-            </p>
-            <p className="mt-0.5">
-              We filled in {extracted.filled} answers from your proposal.{" "}
-              {stillMissing.length
-                ? `Still needed: ${stillMissing.map((k) => FIELD_NAMES[k]).join(", ")} — highlighted below.`
-                : "Everything we need is there — check it looks right."}
-            </p>
-          </div>
-        </div>
-      )}
+    /*
+     * The form takes the page column, starting at the same edge as the
+     * header above it. It can do that because nothing in it runs the full
+     * width: the lists inside divide into two columns, and into three once
+     * there is room, so every line stays near its own measure however wide
+     * the window is.
+     */
+    <div ref={root} className="@container flex w-full min-w-0 flex-col space-y-3">
+      <StepTimeline step={step} stepDone={stepDone} onGo={setStep} />
 
       {step === 0 && (
-        <StepCard icon="upload" title="Upload your proposal — we'll fill in the rest">
-          {reading ? (
-            <div className="rounded-xl border border-line bg-canvas p-4">
-              <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
-                Reading your proposal…
-              </p>
-              <p className="mt-1 truncate text-[12px] text-ink-3">{file?.name}</p>
-              <div className="mt-3 space-y-2">
-                {[92, 76, 84, 60].map((w) => (
-                  <div key={w} className="h-2.5 rounded bg-muted-soft" style={{ width: `${w}%` }} />
-                ))}
+        <StepCard
+          icon="clipboard"
+          title="What your proposal should cover"
+          blurb="Check that your PDF covers these five essentials. AI extracts them automatically, so the more it includes, the less you need to type."
+        >
+          <div className="grid gap-3 border-t border-line pt-4 @xl:grid-cols-2 @3xl:grid-cols-3">
+            {CHECKLIST.map((item, idx) => (
+              <div
+                key={item.title}
+                className="flex flex-col rounded-xl border border-line bg-canvas/55 p-3.5 transition-colors hover:border-brand-line/80 hover:bg-surface"
+              >
+                <div className="flex items-start gap-2.5">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-dark">
+                    <Icon name={item.icon} size={17} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13.5px] font-semibold leading-snug text-ink">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 text-[12px] leading-relaxed text-ink-3">
+                      {item.detail}
+                    </p>
+                  </div>
+                  <span className="tnum shrink-0 rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-4 ring-1 ring-line">
+                    0{idx + 1}
+                  </span>
+                </div>
+                <div className="mt-auto flex flex-wrap gap-1.5 pt-3">
+                  {item.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-2"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
               </div>
+            ))}
+
+            {/* Sixth tile balances the 2x3 and 3x2 grid while reassuring organizers. */}
+            <div className="flex flex-col justify-between rounded-xl border border-dashed border-brand-line bg-brand-soft/45 p-3.5">
+              <div>
+                <div className="flex items-start gap-2.5">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-surface text-brand shadow-soft">
+                    <Icon name="sparkle" size={17} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13.5px] font-semibold leading-snug text-ink">
+                      Missing a few details?
+                    </p>
+                    <p className="mt-0.5 text-[12px] leading-relaxed text-ink-2">
+                      Upload what you have anyway — AI flags any missing fields on Step 3 so you can fill them in seconds.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <p className="mt-3 flex items-center gap-1.5 text-[11.5px] font-medium text-brand-dark">
+                <Icon name="check-circle" size={13} />
+                Nothing is sent until you submit
+              </p>
             </div>
-          ) : (
-            <label
-              className={cn(
-                "flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
-                file ? "border-brand-line bg-brand-soft" : "border-line hover:border-brand-line hover:bg-brand-soft/40"
-              )}
-            >
-              <span className="grid h-12 w-12 place-items-center rounded-full bg-surface text-brand shadow-soft">
-                <Icon name={file ? "check-circle" : "upload"} size={22} />
-              </span>
-              <span className="text-[14px] font-medium text-ink">
-                {file ? file.name : "Choose your proposal PDF"}
-              </span>
-              <span className="text-[12px] text-ink-3">
-                {file
-                  ? "Uploaded — your answers are kept if you change it"
-                  : "We read it and fill in the form. You check the details next."}
-              </span>
-              <span className="mt-1 inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white">
-                {file ? "Change file" : "Browse"}
-              </span>
-              <input
-                type="file"
-                accept=".pdf"
-                className="hidden"
-                onChange={(e) => {
-                  pickFile(e.target.files?.[0] ?? null);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-          )}
+          </div>
         </StepCard>
       )}
 
       {step === 1 && (
-        <StepCard icon="calendar" title="Your event">
-          <Select
-            label="What kind of event?"
-            placeholder="Choose one"
-            options={kindOptions}
-            value={kind}
-            onChange={(id) => setKind(id as PartnerKind)}
-            missing={missing("kind")}
-          />
-          <Field
-            label="Event name"
-            value={eventName}
-            onChange={setEventName}
-            placeholder="Campus Career Fair"
-            missing={missing("eventName")}
-          />
-          <DateRange
-            start={date}
-            end={endDate}
-            onChange={(from, to) => {
-              setDate(from);
-              setEndDate(to);
-            }}
-          />
-          <Select
-            label="How many guests?"
-            placeholder="Choose a range"
-            options={sizeOptions}
-            value={sizeId}
-            onChange={setSizeId}
-            missing={missing("sizeId")}
-          />
-          <Field
-            label="Where is it?"
-            value={location}
-            onChange={setLocation}
-            placeholder="Venue, city"
-            missing={missing("location")}
-          />
+        <StepCard
+          icon="upload"
+          title="Upload your proposal PDF"
+          blurb="Drag and drop the deck you already prepared. We will pre-fill the application for you to review."
+        >
+          <div className="space-y-3 border-t border-line pt-4">
+            {reading ? (
+              <div className="flex flex-col justify-center rounded-xl border border-brand-line bg-brand-soft/35 p-6">
+                <p className="flex items-center gap-2.5 text-[14px] font-semibold text-ink">
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" />
+                  Reading your proposal…
+                </p>
+                <p className="mt-1 truncate text-[12px] text-ink-3">{file?.name}</p>
+                <div className="mt-4 space-y-2.5">
+                  {[92, 76, 84, 60].map((w) => (
+                    <div key={w} className="h-2.5 animate-pulse rounded-full bg-brand-line/70" style={{ width: `${w}%` }} />
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <label
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragging(false);
+                  pickFile(e.dataTransfer.files?.[0] ?? null);
+                }}
+                className={cn(
+                  "flex min-h-[220px] cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed px-5 py-8 text-center transition-all",
+                  dragging
+                    ? "border-brand bg-brand-soft"
+                    : file
+                      ? "border-brand-line bg-brand-soft/75"
+                      : "border-line bg-canvas/50 hover:border-brand-line hover:bg-brand-soft/35"
+                )}
+              >
+                <span className="grid h-12 w-12 place-items-center rounded-2xl bg-surface text-brand shadow-soft">
+                  <Icon name={file ? "check-circle" : "upload"} size={22} />
+                </span>
+                <div className="max-w-sm">
+                  <p className="text-[14px] font-semibold text-ink">
+                    {file ? file.name : "Drop your proposal PDF here"}
+                  </p>
+                  <p className="mt-1 text-[12px] leading-relaxed text-ink-3">
+                    {file
+                      ? `${formatBytes(file.size)} · Ready — your reviewed answers stay intact if you swap files`
+                      : "or click to browse from your computer (PDF up to 10 MB)"}
+                  </p>
+                </div>
+                <span
+                  className={cn(
+                    "mt-1 inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-[13px] font-medium transition-colors",
+                    file
+                      ? "border border-brand-line bg-surface text-brand-dark hover:bg-brand-soft"
+                      : "bg-brand text-white hover:bg-brand-dark"
+                  )}
+                >
+                  <Icon name={file ? "refresh" : "file"} size={14} />
+                  {file ? "Replace PDF" : "Choose PDF file"}
+                </span>
+                <input
+                  type="file"
+                  accept=".pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    pickFile(e.target.files?.[0] ?? null);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            )}
+          </div>
         </StepCard>
       )}
 
       {step === 2 && (
-        <StepCard
-          icon="ticket"
-          title="What do you need from Grab?"
-        >
-          <div>
-            <p className="text-[12px] font-medium text-ink-2">Type of sponsorship</p>
-            <div className="mt-1.5 grid grid-cols-3 gap-2">
-              {SPONSOR_TIERS.map((o) => {
-                const on = tier === o.id;
-                return (
-                  <button
-                    key={o.id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setTier(on ? undefined : o.id)}
-                    className={cn(
-                      "rounded-xl border px-2 py-2.5 text-[13px] transition-colors",
-                      on
-                        ? "border-brand bg-brand-soft font-medium text-brand-dark"
-                        : "border-line bg-surface text-ink-2 hover:border-ink-4"
-                    )}
-                  >
-                    {o.label}
-                  </button>
-                );
-              })}
+        <div className="space-y-3">
+          {/* The document, and what came out of it. */}
+          <div className="animate-rise rounded-card border border-line bg-surface p-3.5 shadow-soft">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-muted-soft text-ink-3">
+                <Icon name="file" size={18} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[14px] font-medium text-ink">{file?.name}</p>
+                <p className="text-[12px] text-ink-3">
+                  {extracted ? `${extracted.filled} fields extracted by EventDesk AI` : "Attached"}
+                </p>
+              </div>
+              <Button variant="secondary" icon="refresh" onClick={() => setStep(1)}>
+                Replace
+              </Button>
             </div>
           </div>
-          <MultiSelect
-            label="Your key ask"
-            placeholder="Select all that apply"
-            options={askOptions}
-            selected={askIds}
-            onToggle={(id) => setAskIds(toggle(askIds, id))}
-          />
-          <TextArea
-            label="Details"
-            required
-            value={note}
-            onChange={setNote}
-            placeholder={"• How guests will use the codes\n• Where pickups happen\n• Anything else you need"}
-          />
-        </StepCard>
-      )}
 
-      {step === 3 && (
-        <StepCard
-          icon="handshake"
-          title="What does Grab get back?"
-        >
-          <MultiSelect
-            label="Visibility you can offer"
-            placeholder="Choose all you can offer"
-            options={visibilityOptions}
-            selected={visibility}
-            onToggle={(id) => setVisibility(toggle(visibility, id))}
-            missing={missing("visibility")}
-          />
-          {wantsBooth && (
-            <Select
-              label="Where would the booth go?"
-              placeholder="Choose a spot"
-              options={boothOptions}
-              value={boothSpot}
-              onChange={setBoothSpot}
-              missing={missing("boothSpot")}
-            />
+          {/* The only thing between them and sending: what AI could not find. */}
+          {gaps.length > 0 && (
+            <div className="animate-rise rounded-card border border-warn-line bg-warn-soft/60 p-3.5">
+              <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
+                <Icon name="info" size={15} className="shrink-0 text-warn" />
+                {gaps.length === 1
+                  ? "One detail wasn't in your PDF"
+                  : `${gaps.length} details weren't in your PDF`}
+              </p>
+              <p className="mt-0.5 text-[12px] leading-relaxed text-ink-2">
+                Add them and you're ready to send. Tap one to jump straight to it.
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                {gaps.map((gap) => (
+                  <button
+                    key={gap.key}
+                    type="button"
+                    onClick={() => editFact(gap.key)}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-warn-line bg-surface px-3 text-[13px] font-medium text-warn transition-colors hover:bg-warn-soft active:scale-[0.99]"
+                  >
+                    <Icon name="pen" size={13} />
+                    Add {gap.label.toLowerCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
-          <TextArea
-            label="Add a note"
-            optional
-            value={offerNote}
-            onChange={setOfferNote}
-            placeholder="Anything else you can offer Grab?"
-          />
-          <Field
-            label="Your email"
-            type="email"
-            value={email}
-            onChange={setEmail}
-            placeholder="name@organizer.com"
-          />
-        </StepCard>
+
+          {/* The facts themselves: read down the page, tap one to correct it.
+              Four short sections stacked would leave a column of white
+              beside them, so a wide card pairs them up. */}
+          <div className="grid gap-3 @2xl:grid-cols-2 @2xl:items-start">
+          {groups.map((group) => (
+            <section
+              key={group.title}
+              className="animate-rise overflow-hidden rounded-card border border-line bg-surface shadow-soft"
+            >
+              <h3 className="flex items-center gap-2 border-b border-line px-3.5 py-2.5 text-[12px] font-medium uppercase tracking-wide text-ink-3">
+                <Icon name={group.icon} size={14} className="text-ink-4" />
+                {group.title}
+              </h3>
+              <div className="divide-y divide-line">
+                {group.facts.map((fact) => (
+                  <FactRow
+                    key={fact.key}
+                    fact={fact}
+                    open={editing === fact.key}
+                    onOpen={() => editFact(fact.key)}
+                    onDone={() => setEditing(null)}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+          </div>
+
+          <p className="px-1 pb-1 text-[11px] leading-relaxed text-ink-4">
+            Fields extracted from your PDF are ready to edit — please review them before submitting.
+          </p>
+        </div>
       )}
 
-      {/* The step's action stays reachable: these steps are longer than a phone. */}
-      <div className="sticky bottom-0 mt-auto flex gap-2 border-t border-line bg-canvas/95 py-3 backdrop-blur">
-        {step > 0 && (
-          <Button variant="secondary" size="lg" icon="arrow-left" onClick={() => setStep(step - 1)}>
-            Back
-          </Button>
-        )}
+      {/*
+        The step's action, directly under the step. It used to be pushed to
+        the foot of the window by an `mt-auto`, which stranded it below a
+        field of empty canvas whenever the step was short — and bought
+        nothing, since a bottom-sticky last child has no room to travel and
+        so never floated over anything anyway.
+
+        Full width on a phone, where it is the thumb's target; from `sm` up it
+        sizes to its label and sits at the end of the row, because a button as
+        wide as the form reads as a banner rather than a thing to press.
+      */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 shadow-soft">
+        <div className="flex items-center gap-2">
+          {step > 0 ? (
+            <Button variant="secondary" size="md" icon="arrow-left" onClick={() => setStep(step - 1)}>
+              Back
+            </Button>
+          ) : (
+            <p className="hidden items-center gap-1.5 text-[12px] text-ink-3 sm:flex">
+              <Icon name="file" size={14} className="text-ink-4" />
+              Format: PDF up to 10 MB · Takes ~2 minutes
+            </p>
+          )}
+        </div>
         {isLast ? (
-          <Button block size="lg" icon="send" disabled={!stepDone[3]} onClick={handleSubmit}>
-            Submit proposal
-          </Button>
+          <div className="min-w-0 flex-1 sm:flex-none">
+            <Button
+              block
+              size="lg"
+              icon="send"
+              disabled={!readyToSend}
+              onClick={handleSubmit}
+              aria-describedby={readyToSend ? undefined : "submit-blocked"}
+              className="sm:w-auto sm:px-7"
+            >
+              Submit proposal
+            </Button>
+            {!readyToSend && (
+              <p id="submit-blocked" className="mt-1.5 text-center text-[12px] text-warn sm:text-right">
+                {gaps.length === 1
+                  ? `Add ${gaps[0]!.label.toLowerCase()} first`
+                  : `Add ${gaps.length} missing details first`}
+              </p>
+            )}
+          </div>
         ) : (
           <Button
             block
@@ -440,8 +950,9 @@ export default function OrganizerForm({ onSubmitted }: Props) {
             iconRight="arrow-right"
             disabled={!stepDone[step]}
             onClick={() => setStep(step + 1)}
+            className="sm:w-auto sm:px-7"
           >
-            {step === 0 ? "Check the details" : "Continue"}
+            {step === 0 ? "Upload my proposal" : "Review the answers"}
           </Button>
         )}
       </div>
@@ -449,33 +960,189 @@ export default function OrganizerForm({ onSubmitted }: Props) {
   );
 }
 
+/**
+ * Where you are in the three steps, for a screen with room to say it.
+ *
+ * A step already behind you is a way back — the form keeps every answer, so
+ * returning to the upload or the checklist costs nothing. A step ahead is
+ * named but not reachable: it would only show a page with nothing in it yet.
+ */
+/**
+ * The three steps, across the top of the form.
+ *
+ * A bar and a "Step 2 of 3" tell you how far along you are; this tells you
+ * what the steps actually are, which is the question anyone has on the first
+ * screen of a form they have not filled before. A step already behind you is
+ * a way back — the form keeps every answer, so returning costs nothing. A
+ * step ahead is named but inert: it would only show a page with nothing in
+ * it yet.
+ *
+ * Narrow, the labels would collide, so only the step you are on keeps its
+ * name; the dots still say how many there are and how many are done.
+ */
+function StepTimeline({
+  step,
+  stepDone,
+  onGo,
+}: {
+  step: number;
+  stepDone: boolean[];
+  onGo: (next: number) => void;
+}) {
+  return (
+    <div className="rounded-card border border-line bg-surface px-3.5 py-2.5 shadow-soft sm:px-4">
+      <ol className="flex items-center gap-2 @lg:gap-3">
+        {STEPS.map((s, i) => {
+          const done = i < step && stepDone[i];
+          const here = i === step;
+          const back = i < step;
+
+          return (
+            <Fragment key={s.label}>
+              {i > 0 && (
+                <li
+                  aria-hidden
+                  className={cn(
+                    "h-0.5 min-w-4 flex-1 rounded-full transition-colors",
+                    i <= step ? "bg-brand/50" : "bg-line"
+                  )}
+                />
+              )}
+              <li className="min-w-0 shrink-0">
+                <button
+                  type="button"
+                  disabled={!back}
+                  onClick={() => onGo(i)}
+                  aria-current={here ? "step" : undefined}
+                  aria-label={`Step ${i + 1} of ${STEPS.length}: ${s.label}`}
+                  className={cn(
+                    "flex min-w-0 items-center gap-2.5 rounded-xl px-1.5 py-1 text-left transition-colors",
+                    back ? "hover:bg-canvas" : "cursor-default"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "tnum grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12px] font-semibold transition-colors",
+                      here
+                        ? "bg-brand text-white shadow-soft"
+                        : done
+                          ? "bg-brand-soft text-brand-dark"
+                          : "border border-line bg-canvas text-ink-4"
+                    )}
+                  >
+                    {done ? <Icon name="check" size={14} /> : i + 1}
+                  </span>
+                  <span className={cn("min-w-0", here ? "block" : "hidden @lg:block")}>
+                    <span
+                      className={cn(
+                        "block truncate text-[13px] leading-tight",
+                        here ? "font-semibold text-ink" : done ? "font-medium text-ink-2" : "text-ink-4"
+                      )}
+                    >
+                      {s.label}
+                    </span>
+                    <span className="hidden truncate text-[11px] text-ink-4 @2xl:block">
+                      {s.hint}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            </Fragment>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 const toggle = (list: string[], id: string) =>
   list.includes(id) ? list.filter((v) => v !== id) : [...list, id];
+
+/* -------------------------------------------------------------- FactRow
+ * One thing the AI found, as a line you read rather than a field you fill.
+ * Tapping it swaps that line — and only that line — for the control that
+ * corrects it, so the page is a document being proofread, not a form.
+ */
+
+function FactRow({
+  fact,
+  open,
+  onOpen,
+  onDone,
+}: {
+  fact: Fact;
+  open: boolean;
+  onOpen: () => void;
+  onDone: () => void;
+}) {
+  const blank = !fact.optional && !fact.value;
+
+  if (open) {
+    return (
+      <div id={`fact-${fact.key}`} className="space-y-3 bg-brand-soft/40 p-3.5">
+        {fact.control}
+        <Button block icon="check" onClick={onDone}>
+          Done
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      id={`fact-${fact.key}`}
+      type="button"
+      onClick={onOpen}
+      aria-label={`${fact.label}: ${fact.value || "not added yet"}. Edit`}
+      className={cn(
+        "flex min-h-[52px] w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors",
+        blank ? "bg-warn-soft/50 hover:bg-warn-soft" : "hover:bg-muted-soft/50"
+      )}
+    >
+      <span className="w-[34%] shrink-0 text-[12px] text-ink-3">{fact.label}</span>
+      <span className="min-w-0 flex-1 text-[13px]">
+        {fact.value ? (
+          <span className="block whitespace-pre-line break-words text-ink">{fact.value}</span>
+        ) : fact.optional ? (
+          <span className="text-ink-4">Not added</span>
+        ) : (
+          <span className="font-medium text-warn">Add this</span>
+        )}
+      </span>
+      <Icon name="pen" size={14} className={cn("shrink-0", blank ? "text-warn" : "text-ink-4")} />
+    </button>
+  );
+}
 
 /* ------------------------------------------------------------ StepCard */
 
 function StepCard({
   icon,
+  badge,
   title,
   blurb,
   children,
 }: {
   icon: IconName;
+  badge?: ReactNode;
   title: string;
   /** Optional one-liner under the title. */
   blurb?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="animate-rise space-y-3.5 rounded-card border border-line bg-surface p-4 shadow-soft">
-      <div className="flex items-center gap-2.5">
-        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-brand">
+    <section className="animate-rise space-y-4 rounded-card border border-line bg-surface p-4 shadow-soft sm:p-5">
+      <div className="flex items-start gap-3">
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
           <Icon name={icon} size={18} />
         </div>
-        <div className="min-w-0">
-          <h3 className="text-[15px] font-medium leading-tight text-ink">{title}</h3>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-[16px] font-semibold leading-tight text-ink">{title}</h3>
+            {badge}
+          </div>
           {blurb && (
-            <p className="mt-0.5 text-[12px] leading-relaxed text-ink-3">{blurb}</p>
+            <p className="mt-1 text-[13px] leading-relaxed text-ink-3">{blurb}</p>
           )}
         </div>
       </div>
@@ -516,7 +1183,7 @@ function Select({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className={cn(
-            "w-full appearance-none rounded-xl border bg-surface py-2.5 pl-3 pr-9 text-sm outline-none transition-colors focus:border-brand",
+            "min-h-11 w-full appearance-none rounded-xl border bg-surface py-2.5 pl-3 pr-9 text-sm outline-none transition-colors focus:border-brand",
             missing ? "border-warn bg-warn-soft/40" : "border-line",
             value ? "text-ink" : "text-ink-4"
           )}
@@ -786,8 +1453,8 @@ function DateRange({
         {open && (
           <div
             ref={panel}
-            // scroll-mb clears the sticky Continue bar, which floats over the
-            // bottom of the scroll area and would otherwise cover the last week.
+            // scroll-mb leaves room beneath, so a calendar opened near the
+            // bottom of the scroll area is scrolled fully into view.
             className="mt-1.5 scroll-mb-24 rounded-xl border border-line bg-canvas p-3"
           >
             {/* Month navigation */}
@@ -961,7 +1628,7 @@ function Field({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         className={cn(
-          "mt-1.5 w-full rounded-xl border bg-surface px-3 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-brand",
+          "mt-1.5 min-h-11 w-full rounded-xl border bg-surface px-3 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-brand",
           missing ? "border-warn bg-warn-soft/40" : "border-line"
         )}
       />

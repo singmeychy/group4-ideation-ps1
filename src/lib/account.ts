@@ -9,6 +9,7 @@ export interface Account {
   org: string;
   /** The address every proposal in the demo is sent from. */
   email: string;
+  /** The organizer portal's identity: the number they sign in with. */
   phone: string;
   /** What the portal lets this account do, in their words. */
   role: string;
@@ -38,9 +39,25 @@ export const STAFF: Account = {
 export const STAFF_DOMAIN = "grab.com";
 
 /** The credentials the demo accepts, filled in so no demo stalls at the door. */
-export const STAFF_DEMO_PASSWORD = "grab1234";
+export const DEMO_PASSWORD = "grab1234";
 export const STAFF_DEMO_CODE = "12345";
 export const ORGANIZER_DEMO_PASSWORD = "partner1234";
+
+/**
+ * The organizer signs in by mobile number and a texted code — no password at
+ * all — so the demo needs a number that works and a code that matches.
+ */
+export const DEMO_PHONE = ORGANIZER.phone;
+export const ORGANIZER_DEMO_CODE = "123456";
+
+/** How long the portal makes you wait before it will text the code again. */
+export const RESEND_SECONDS = 30;
+
+/** The same organizer, arriving through Google instead of a number. */
+export const GOOGLE_ORGANIZER: Account = {
+  ...ORGANIZER,
+  email: "dara.chea@gmail.com",
+};
 
 /**
  * The signed-in organizer is always Grab-green, rather than taking the

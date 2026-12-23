@@ -151,8 +151,6 @@ function OffersList({
 
   return (
     <div className="space-y-4">
-      <h2 className="text-xl font-medium text-ink">Offers</h2>
-
       <label className="relative block">
         <Icon
           name="search"

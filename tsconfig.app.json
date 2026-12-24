@@ -16,6 +16,11 @@
     "noEmit": true,
     "jsx": "react-jsx",
 
+    /* One name for the source root, so a file can move between feature
+       folders without every importer being rewritten, and so no import ever
+       has to count how many levels up it is. Vite is told the same thing. */
+    "paths": { "@/*": ["./src/*"] },
+
     /* Linting */
     "noUnusedLocals": true,
     "noUnusedParameters": true,

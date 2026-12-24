@@ -1,7 +1,16 @@
+import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  resolve: {
+    // Mirrors "paths" in tsconfig.app.json. TypeScript resolves imports for
+    // the editor and the typecheck; Vite resolves them for the bundle, and
+    // neither reads the other's config, so the pair has to be kept in step.
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+    },
+  },
 });

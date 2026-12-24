@@ -1,7 +1,8 @@
-import { useProposals } from "@/store/proposalStore";
+import { isDemoProposal, useProposals } from "@/store/proposalStore";
 import type { Message } from "@/types/message";
 import { formatDates } from "@/shared/format/dates";
 
+/** An organizer's own thread that is not about an application. */
 export const GENERAL_THREAD = "general";
 
 export interface Thread {
@@ -38,19 +39,20 @@ function build(
 }
 
 /**
- * Every conversation the partnership team has: the general inbox plus one
- * thread per proposal. Sorted by most recent activity.
+ * Every conversation the partnership team has: one thread per proposal, plus
+ * one for each organizer who asked a general question. Sorted by most recent
+ * activity.
  */
 export function useThreads(): Thread[] {
   const { proposals, messages } = useProposals();
 
+  const askers = new Map(
+    messages.flatMap((m) => (m.organizer ? [[m.proposalId, m.organizer] as const] : []))
+  );
+
   return [
-    build(
-      messages,
-      GENERAL_THREAD,
-      "General inquiries",
-      "Organizers who haven't applied yet",
-      "organizer"
+    ...[...askers].map(([id, organizer]) =>
+      build(messages, id, `${organizer.name} · General questions`, organizer.email, "organizer")
     ),
     ...proposals.map((p) =>
       build(messages, p.id, p.eventName, p.contactEmail, "organizer")
@@ -96,5 +98,8 @@ export function useOrganizerThreads(): Thread[] {
     (m) => m.proposalId === GENERAL_THREAD && m.from === "organizer"
   );
 
-  return mine.length === 0 || usedGeneral ? [...mine, general] : mine;
+  // The demo proposals show for every account, so they do not count as applying.
+  const applied = mine.some((t) => !isDemoProposal(t.id));
+
+  return !applied || usedGeneral ? [...mine, general] : mine;
 }

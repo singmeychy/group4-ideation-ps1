@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useProposals } from "@/store/proposalStore";
-import { SPONSOR_TIERS, type PartnerKind, type Proposal, type SponsorTier } from "@/types/proposal";
+import { SPONSOR_TIERS, type PartnerKind, type SponsorTier } from "@/types/proposal";
+import { submitProposal, type NewProposal } from "@/features/proposals/proposalsApi";
+import { isOffline } from "@/shared/api/api";
 import { BOOTH_SPOTS, PARTNER_KINDS, VISIBILITY_LABELS, suggestedCodes } from "@/shared/domain/partner";
 import Icon, { type IconName } from "@/shared/ui/Icon";
 import { Button } from "@/shared/ui/ui";
@@ -228,6 +230,8 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
   const [email, setEmail] = useState(accountEmail === "—" ? "" : accountEmail);
   /** The real file, so the Grab team opens the document, not just its name. */
   const [file, setFile] = useState<File | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const [dragging, setDragging] = useState(false);
   const [reading, setReading] = useState(false);
   /**
@@ -617,24 +621,23 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
   /** Required answers still blank — the only thing standing between them and send. */
   const gaps = groups.flatMap((g) => g.facts).filter((f) => !f.optional && !f.value);
 
-  function handleSubmit() {
-    if (!file) return;
+  async function handleSubmit() {
+    if (!file || submitting) return;
 
     const guests = sizeOptions.find((s) => s.id === sizeId)?.value ?? 0;
     // Promo codes are Grab's default in-kind support when nothing is picked.
     const picked = labelsOf(askOptions, askIds);
     const asks = picked.length ? picked : ["Promo codes for guests"];
-    const now = Date.now();
 
-    const proposal: Proposal = {
-      id: `p${now}`,
+    const input: NewProposal = {
       eventName: eventName.trim(),
       partnerKind: (kind || "other") as PartnerKind,
       contactEmail: email.trim(),
       date,
       endDate: endDate && endDate !== date ? endDate : undefined,
       location: location.trim(),
-      audienceType,
+      // Optional on the form, required by the API.
+      audienceType: audienceType.trim() || "Not specified",
       audienceSize: guests,
       keyAsk: [asks.join(", "), note.trim()].filter(Boolean).join(" — "),
       codesNeeded: suggestedCodes(guests),
@@ -648,14 +651,22 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
       service: "ride",
       sponsorTier: tier,
       summary: summaryValue.trim() || undefined,
-      attachment: { name: file.name, size: file.size, url: URL.createObjectURL(file) },
-      status: "submitted",
-      history: [{ status: "submitted", at: now }],
-      submittedAt: now,
-      isMine: true,
     };
-    dispatch({ type: "add", proposal });
-    onSubmitted();
+
+    setSubmitting(true);
+    setSubmitError("");
+    try {
+      const saved = await submitProposal(input, file);
+      dispatch({ type: "receiveProposals", proposals: [saved] });
+      onSubmitted();
+    } catch (err) {
+      setSubmitError(
+        isOffline(err) || !(err instanceof Error)
+          ? "Could not reach the server. Your proposal was not sent."
+          : err.message
+      );
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -928,13 +939,18 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
               block
               size="lg"
               icon="send"
-              disabled={!readyToSend}
-              onClick={handleSubmit}
+              disabled={!readyToSend || submitting}
+              onClick={() => void handleSubmit()}
               aria-describedby={readyToSend ? undefined : "submit-blocked"}
               className="sm:w-auto sm:px-7"
             >
-              Submit proposal
+              {submitting ? "Submitting…" : "Submit proposal"}
             </Button>
+            {submitError && (
+              <p role="alert" className="mt-1.5 text-center text-[12px] text-warn sm:text-right">
+                {submitError}
+              </p>
+            )}
             {!readyToSend && (
               <p id="submit-blocked" className="mt-1.5 text-center text-[12px] text-warn sm:text-right">
                 {gaps.length === 1

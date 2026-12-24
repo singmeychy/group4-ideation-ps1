@@ -1,4 +1,4 @@
-import { accessToken } from "@/shared/api/api";
+import { mayHaveSession, refreshOnce } from "@/shared/api/api";
 import { fetchMe } from "@/features/auth/authApi";
 import { ORGANIZER, STAFF, type Account } from "@/features/auth/account";
 import type { Role } from "@/features/auth/roles";
@@ -12,8 +12,8 @@ import type { Role } from "@/features/auth/roles";
  * belongs to exactly one portal — so no screen anywhere switches between
  * roles. You sign out and sign in at the other address.
  *
- * The session is no longer something this app decides. The API issues a token
- * pair, `lib/api.ts` keeps it, and the role on it comes from the account row
+ * The session is no longer something this app decides. The API issues the
+ * tokens, `shared/api/api.ts` handles them, and the role on it comes from the account row
  * on the server — read fresh, so access taken away there is access gone here.
  */
 export interface Session {
@@ -53,15 +53,16 @@ export const canOpen = (session: Session | null, portal: Role): boolean =>
 export const accountFor = (role: Role): Account => (role === "staff" ? STAFF : ORGANIZER);
 
 /**
- * The session this tab already has, if any.
+ * The session this browser already has, if any.
  *
- * Asks the API rather than trusting anything stored locally: the token in
- * sessionStorage says who was signed in, and only the server can say whether
- * that is still true. Returns null when there is no token at all, so a fresh
- * tab goes straight to the door without a round trip.
+ * A page load starts with no access token, so it trades the refresh cookie
+ * for one and asks the API whose it is. A browser that never signed in goes
+ * straight to the door without a round trip.
  */
 export async function restoreSession(): Promise<Session | null> {
-  if (typeof window === "undefined" || !accessToken()) return null;
+  if (!mayHaveSession()) return null;
+  // Unreachable counts as signed out for now; the next load asks again.
+  if (!(await refreshOnce().catch(() => false))) return null;
   const me = await fetchMe();
   if (!me) return null;
   return { role: me.role, account: toAccount(me.account) };

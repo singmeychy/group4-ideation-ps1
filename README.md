@@ -42,7 +42,7 @@ opens as a sheet; above it they move into the header:
 | Home | What the partnership is, how it works, anything waiting on you |
 | New proposal | Upload your proposal PDF first — the portal "reads" it, fills in the form and highlights what it could not find. Then check the details in three short steps. |
 | My proposals | Every proposal and its stage. Open one to accept Grab's offer, propose changes, or sign the agreement (typed name + checkbox). |
-| Messages | One thread per proposal with the Grab partnership team |
+| Messages | One thread per proposal with the Grab partnership team, and a private general thread before applying |
 
 The organizer never sees Grab's internal approval: those stages read
 "Grab is finalising".
@@ -125,8 +125,11 @@ src/
   data/         mockProposal (a proposal at every stage), pastDeals
 ```
 
-All state lives in one reducer in `src/context/proposalStore.ts` and resets on
-reload.
+State lives in one reducer in `src/store/proposalStore.ts`. Submitted proposals
+and chat messages are stored by the API: `ProposalContext.tsx` loads them on
+sign-in and asks for new messages every 5 seconds. Everything else (reviews,
+offers, approvals, agreements) and the seeded demo proposals, chat included,
+still live in the tab and reset on reload.
 
 ### Styling
 

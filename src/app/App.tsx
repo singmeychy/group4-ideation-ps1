@@ -15,6 +15,7 @@ import {
   type Session,
 } from "@/features/auth/session";
 import { signOut as signOutApi } from "@/features/auth/authApi";
+import { onSessionLost } from "@/shared/api/api";
 
 /**
  * Two portals behind one build, told apart by the address:
@@ -28,8 +29,8 @@ import { signOut as signOutApi } from "@/features/auth/authApi";
  * The organizer portal is a responsive web app, built to be embedded in the
  * Grab app later as a mini app; nothing here simulates the Grab app itself.
  *
- * Whether there is a session is the API's answer, not this app's. A tab with
- * a stored token asks `/auth/me` on load, which is why the first paint is a
+ * Whether there is a session is the API's answer, not this app's. A browser
+ * that has signed in before asks on load, which is why the first paint is a
  * short wait rather than a door that might flash up and vanish.
  */
 export default function App() {
@@ -38,7 +39,10 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [restoring, setRestoring] = useState(true);
 
-  // Asked once, on load. A tab with no token answers null without a request.
+  // Signed out in another tab, expired, or replaced by another sign-in.
+  useEffect(() => onSessionLost(() => setSession(null)), []);
+
+  // Asked once, on load. A browser that never signed in makes no request.
   useEffect(() => {
     let live = true;
     void restoreSession()
@@ -66,7 +70,7 @@ export default function App() {
   }
 
   /**
-   * Called by a door that has already signed in: the tokens are stored, and
+   * Called by a door that has already signed in: the token is kept, and
    * the account it hands over is the one the API returned.
    */
   function signIn(role: Role, account: Account) {
@@ -75,7 +79,7 @@ export default function App() {
 
   /**
    * Ends the session on the server too, so the refresh token is revoked
-   * rather than left alive for its thirty days. The local state clears either
+   * rather than left alive until it expires. The local state clears either
    * way — someone who clicked sign out is signed out of this tab regardless.
    */
   function signOut() {
@@ -88,7 +92,7 @@ export default function App() {
   if (restoring) return <div className="h-dvh bg-canvas" />;
 
   return (
-    <ProposalProvider>
+    <ProposalProvider role={session?.role ?? null}>
       <div className="h-dvh bg-canvas">
         <Gate
           portal={portal}

@@ -3,7 +3,7 @@ import ChatThread from "@/features/messages/ChatThread";
 import Icon from "@/shared/ui/Icon";
 import { Avatar, Badge, Card, SectionTitle } from "@/shared/ui/ui";
 import { cn } from "@/shared/ui/cn";
-import { GENERAL_THREAD, useThreads } from "@/features/messages/threads";
+import { useThreads } from "@/features/messages/threads";
 import { counterAsks, organizerName } from "@/shared/domain/partner";
 import { useProposals } from "@/store/proposalStore";
 import type { Proposal } from "@/types/proposal";
@@ -36,7 +36,7 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
       )
     : threads;
   const selected = threads.find((t) => t.id === threadId) ?? null;
-  // The general inbox has no proposal behind it, so it has nothing to ask for.
+  // A general thread has no proposal behind it, so it has nothing to ask for.
   const proposal = proposals.find((p) => p.id === threadId) ?? null;
 
   return (
@@ -64,7 +64,6 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
             )}
             {shown.map((t) => {
               const active = t.id === threadId;
-              const general = t.id === GENERAL_THREAD;
               return (
                 <button
                   key={t.id}
@@ -74,16 +73,7 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
                     active ? "bg-brand-soft" : "hover:bg-canvas"
                   )}
                 >
-                  {general ? (
-                    <Avatar
-                      name="General inquiries"
-                      icon="chat"
-                      tone="bg-muted-soft text-ink-3"
-                      size={36}
-                    />
-                  ) : (
-                    <Avatar name={organizerName(t.subtitle)} size={36} />
-                  )}
+                  <Avatar name={organizerName(t.subtitle)} size={36} />
 
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
@@ -123,15 +113,7 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
           {selected ? (
             <div className="space-y-3">
               <Card className="flex items-center gap-3 p-3.5">
-                {selected.id === GENERAL_THREAD ? (
-                  <Avatar
-                    name="General inquiries"
-                    icon="chat"
-                    tone="bg-muted-soft text-ink-3"
-                  />
-                ) : (
-                  <Avatar name={organizerName(selected.subtitle)} />
-                )}
+                <Avatar name={organizerName(selected.subtitle)} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[14px] font-medium text-ink">
                     {selected.title}
@@ -177,28 +159,42 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
  * rather than on the review screen where there is nothing to send them to.
  */
 function CounterAskBar({ proposal }: { proposal: Proposal }) {
-  const { dispatch } = useProposals();
+  const { dispatch, sendMessage } = useProposals();
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState(false);
   const asks = counterAsks(proposal);
 
   // Asks shape the offer, so they only help while one is being put together.
   if (!inReview(proposal.status) || asks.length === 0) return null;
 
   /** Sends the line, and opens the review if nobody had yet. */
-  function send(text: string) {
-    dispatch({ type: "sendMessage", proposalId: proposal.id, from: "staff", text });
-    dispatch({ type: "startReview", id: proposal.id });
+  async function send(text: string) {
+    setSending(true);
+    setFailed(false);
+    try {
+      await sendMessage(proposal.id, "staff", text);
+      dispatch({ type: "startReview", id: proposal.id });
+    } catch {
+      setFailed(true);
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
     <div className="flex items-center gap-2">
-      <span className="shrink-0 text-[11px] font-medium text-ink-4">
-        Ask for
+      <span
+        role={failed ? "alert" : undefined}
+        className={cn("shrink-0 text-[11px] font-medium", failed ? "text-warn" : "text-ink-4")}
+      >
+        {failed ? "Not sent, try again" : "Ask for"}
       </span>
       <div className="no-scrollbar flex gap-1.5 overflow-x-auto [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)]">
         {asks.map((a) => (
           <button
             key={a.label}
-            onClick={() => send(a.message)}
+            onClick={() => void send(a.message)}
+            disabled={sending}
             title={a.message}
             className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-ink-2 transition-colors hover:border-brand-line hover:bg-brand-soft hover:text-brand-dark"
           >

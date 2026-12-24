@@ -1,16 +1,16 @@
-import { api, storeTokens, type TokenPair } from "@/shared/api/api";
+import { api, forgetToken, keepToken, type TokenGrant } from "@/shared/api/api";
 import type { Account } from "@/features/auth/account";
 import type { Role } from "@/features/auth/roles";
 
 /**
  * The auth endpoints, as this app uses them.
  *
- * Both portals end the same way: a token pair, stored here so no screen has
- * to think about tokens. Both sign in with an address and a password; the
+ * Both portals end the same way: an access token, kept here so no screen has
+ * to think about tokens, and a refresh cookie the browser keeps by itself. Both sign in with an address and a password; the
  * only code in the app is the one that confirms a new organizer's address.
  */
 
-interface SignInResponse extends TokenPair {
+interface SignInResponse extends TokenGrant {
   refreshTokenExpiresAt: string;
   account: Account & { id: string };
 }
@@ -21,12 +21,9 @@ export interface Me {
   account: Account & { id: string };
 }
 
-/** Stores the pair and hands back the account, so callers never see tokens. */
+/** Keeps the token and hands back the account, so callers never see tokens. */
 function keep(result: SignInResponse): Me["account"] {
-  storeTokens({
-    accessToken: result.accessToken,
-    refreshToken: result.refreshToken,
-  });
+  keepToken(result);
   return result.account;
 }
 
@@ -145,7 +142,7 @@ export async function signInStaff(
 
 /* ------------------------------------------------------------------- Both */
 
-/** The signed-in account, or null when the stored tokens are no longer good. */
+/** The signed-in account, or null when the sign-in is no longer good. */
 export async function fetchMe(): Promise<Me | null> {
   try {
     return await api<Me>("/auth/me");
@@ -164,8 +161,8 @@ export async function signOut(): Promise<void> {
   try {
     await api("/auth/sign-out", { method: "POST" });
   } catch {
-    // Already expired, or offline. Either way the tokens go.
+    // Already expired, or offline. Either way the token goes.
   } finally {
-    storeTokens(null);
+    forgetToken();
   }
 }

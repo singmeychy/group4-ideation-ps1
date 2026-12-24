@@ -6,9 +6,8 @@ import type { Role } from "@/features/auth/roles";
  * The auth endpoints, as this app uses them.
  *
  * Both portals end the same way: a token pair, stored here so no screen has
- * to think about tokens. What differs is how identity is proved — an
- * organizer signs in with a password, console staff need a code on top of
- * theirs. Organizers meet a code once, when the account is created.
+ * to think about tokens. Both sign in with an address and a password; the
+ * only code in the app is the one that confirms a new organizer's address.
  */
 
 interface SignInResponse extends TokenPair {
@@ -124,26 +123,21 @@ export async function signInWithGoogle(
 
 /* ------------------------------------------------------------------- Staff */
 
-/** Checks the password and emails the second factor. 401 if it is wrong. */
-export const requestStaffCode = (
-  email: string,
-  password: string,
-): Promise<void> =>
-  api("/auth/staff/request-code", {
-    method: "POST",
-    body: { email, password },
-    anonymous: true,
-  });
-
+/**
+ * The console: an address and a password, and no second factor.
+ *
+ * Most addresses have to be on the Grab work domain, but the server keeps a
+ * short list of exceptions, so whether an address is allowed is its answer to
+ * give and not something to pre-judge here.
+ */
 export async function signInStaff(
   email: string,
   password: string,
-  code: string,
 ): Promise<Me["account"]> {
   return keep(
     await api<SignInResponse>("/auth/staff/sign-in", {
       method: "POST",
-      body: { email, password, code },
+      body: { email, password },
       anonymous: true,
     }),
   );

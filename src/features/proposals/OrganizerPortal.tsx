@@ -45,16 +45,26 @@ export default function OrganizerPortal({ account, onSignOut }: PortalProps) {
   const [chatId, setChatId] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  /** When each thread was last opened, so Grab's replies stop looking new. */
+  /** The newest message seen in each thread, so Grab's replies stop looking new. */
   const [readAt, setReadAt] = useState<Record<string, number>>({});
 
   const mine = proposals.filter((p) => p.isMine);
   const needsAction = mine.filter((p) => organizerProgress(p.status).action).length;
 
-  const isUnread = (t: Thread) => t.awaitingMe && (t.last?.time ?? 0) > (readAt[t.id] ?? 0);
+  const isUnread = (t: Thread) =>
+    t.awaitingMe &&
+    !(tab === "messages" && t.id === chatId) &&
+    (t.last?.time ?? 0) > (readAt[t.id] ?? 0);
   const unread = threads.filter(isUnread).length;
 
+  /** Replies can land while a thread is open, so it is read again on leaving. */
+  function markRead(id: string | null) {
+    const last = threads.find((t) => t.id === id)?.last;
+    if (id && last) setReadAt((r) => ({ ...r, [id]: last.time }));
+  }
+
   function go(next: PortalTab) {
+    if (tab === "messages") markRead(chatId);
     setTab(next);
     setProfileOpen(false);
     setOpenId(null);
@@ -69,7 +79,8 @@ export default function OrganizerPortal({ account, onSignOut }: PortalProps) {
   }
 
   function openChat(id: string) {
-    setReadAt((r) => ({ ...r, [id]: Date.now() }));
+    if (tab === "messages") markRead(chatId);
+    markRead(id);
     setChatId(id);
     setTab("messages");
     setOpenId(null);
@@ -109,7 +120,10 @@ export default function OrganizerPortal({ account, onSignOut }: PortalProps) {
 
   function goBack() {
     if (openId) return setOpenId(null);
-    if (tab === "messages" && chatId) return setChatId(null);
+    if (tab === "messages" && chatId) {
+      markRead(chatId);
+      return setChatId(null);
+    }
     if (submitted) return setSubmitted(false);
     if (tab !== "home") return go("home");
   }

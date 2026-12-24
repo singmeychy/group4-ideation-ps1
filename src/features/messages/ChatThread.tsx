@@ -7,6 +7,7 @@ import { Avatar } from "@/shared/ui/ui";
 import grabLogo from "@/assets/grab-logo.svg";
 import { organizerName } from "@/shared/domain/partner";
 import { cn } from "@/shared/ui/cn";
+import { isOffline } from "@/shared/api/api";
 
 interface Props {
   proposalId: string;
@@ -25,26 +26,43 @@ const time = (t: number) =>
   new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 export default function ChatThread({ proposalId, as, tall, fill, quickReplies }: Props) {
-  const { messages, proposals, dispatch } = useProposals();
+  const { messages, proposals, sendMessage, syncFailed } = useProposals();
   const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
   const boxRef = useRef<HTMLDivElement>(null);
 
   const thread = messages.filter((m) => m.proposalId === proposalId);
 
-  // Who is on the other end. The general inbox has no proposal behind it,
-  // so the organizer there is someone who has not applied yet.
+  // Who is on the other end. A general thread has no proposal behind it, so
+  // the organizer is named by the messages themselves.
   const proposal = proposals.find((p) => p.id === proposalId);
-  const organizer = proposal ? organizerName(proposal.contactEmail) : "";
+  const organizer = proposal
+    ? organizerName(proposal.contactEmail)
+    : (thread.find((m) => m.organizer)?.organizer?.name ?? "");
 
   useEffect(() => {
     if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight;
   }, [thread.length]);
 
-  function send() {
+  async function send() {
     const trimmed = text.trim();
-    if (!trimmed) return;
-    dispatch({ type: "sendMessage", proposalId, from: as, text: trimmed });
-    setText("");
+    if (!trimmed || sending) return;
+    setSending(true);
+    setError("");
+    try {
+      await sendMessage(proposalId, as, trimmed);
+      // Anything typed while it was on its way is the next message.
+      setText((current) => (current === text ? "" : current));
+    } catch (err) {
+      setError(
+        isOffline(err) || !(err instanceof Error)
+          ? "Could not reach the server. Your message was not sent."
+          : err.message
+      );
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
@@ -116,22 +134,30 @@ export default function ChatThread({ proposalId, as, tall, fill, quickReplies }:
         <div className="shrink-0 border-t border-line px-2.5 pt-2.5">{quickReplies}</div>
       )}
 
+      {(error || syncFailed) && (
+        <p role="alert" className="shrink-0 border-t border-line px-3.5 pt-2 text-[12px] text-warn">
+          {error || "Not connected. New messages will show once the connection is back."}
+        </p>
+      )}
+
       <div
         className={cn(
           "flex shrink-0 items-center gap-2 p-2.5",
-          !quickReplies && "border-t border-line"
+          !quickReplies && !error && !syncFailed && "border-t border-line"
         )}
       >
         <input
           className="h-10 flex-1 rounded-full border border-line bg-canvas px-3.5 text-[13px] text-ink outline-none transition-colors placeholder:text-ink-4 focus:border-brand focus:bg-surface"
           placeholder="Type a message"
+          aria-label="Message"
+          maxLength={4000}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && send()}
+          onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && void send()}
         />
         <button
-          onClick={send}
-          disabled={!text.trim()}
+          onClick={() => void send()}
+          disabled={!text.trim() || sending}
           aria-label="Send message"
           className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand text-white transition-colors hover:bg-brand-dark disabled:bg-[#d7ddda] disabled:text-ink-4"
         >

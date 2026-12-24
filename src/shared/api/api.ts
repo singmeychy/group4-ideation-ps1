@@ -37,81 +37,113 @@ export class ApiError extends Error {
 }
 
 /* ------------------------------------------------------------------ Tokens
- * sessionStorage, per tab, so the console and the organizer portal can be
- * open side by side as two different people — the same choice the session
- * module already made, and the quickest way to see the access rules working.
+ * The access token lives in this variable and nowhere else, so a reload loses
+ * it. The refresh token is an httpOnly cookie this code cannot see: the
+ * browser stores it and sends it to /auth by itself.
  */
 
-const ACCESS_KEY = "eventdesk-access-token";
-const REFRESH_KEY = "eventdesk-refresh-token";
-
-export interface TokenPair {
+/** What a sign-in or a refresh answers, as far as this module cares. */
+export interface TokenGrant {
   accessToken: string;
-  refreshToken: string;
+  account: { id: string };
 }
 
-const read = (key: string): string | null => {
+let accessToken: string | null = null;
+
+/** Whose token it is, to notice another tab signing in as someone else. */
+let accountId: string | null = null;
+
+/**
+ * Not a credential, only a note that the cookie is probably there. It saves a
+ * pointless refresh at the door, and it means someone who signed out while
+ * offline, when the cookie could not be cleared, is not signed back in.
+ */
+const SIGNED_IN_KEY = "eventdesk-signed-in";
+
+export function mayHaveSession(): boolean {
   try {
-    return window.sessionStorage.getItem(key);
+    return window.localStorage.getItem(SIGNED_IN_KEY) !== null;
   } catch {
-    return null;
+    return false;
   }
-};
+}
 
-export const accessToken = (): string | null => read(ACCESS_KEY);
-
-export function storeTokens(tokens: TokenPair | null): void {
+export function keepToken(grant: TokenGrant): void {
+  accessToken = grant.accessToken;
+  accountId = grant.account.id;
   try {
-    if (!tokens) {
-      window.sessionStorage.removeItem(ACCESS_KEY);
-      window.sessionStorage.removeItem(REFRESH_KEY);
-      return;
-    }
-    window.sessionStorage.setItem(ACCESS_KEY, tokens.accessToken);
-    window.sessionStorage.setItem(REFRESH_KEY, tokens.refreshToken);
+    window.localStorage.setItem(SIGNED_IN_KEY, "1");
   } catch {
     // Storage switched off: the app still works, it just forgets on reload.
   }
 }
 
+export function forgetToken(): void {
+  accessToken = null;
+  accountId = null;
+  try {
+    window.localStorage.removeItem(SIGNED_IN_KEY);
+  } catch {
+    // Nothing was stored either.
+  }
+}
+
 /* ----------------------------------------------------------------- Refresh */
+
+let sessionLost: () => void = () => {};
+
+/** Called when this tab's sign-in is over, so the app can show the door. */
+export function onSessionLost(listener: () => void): void {
+  sessionLost = listener;
+}
 
 /**
  * The in-flight refresh, if there is one.
  *
- * Refresh tokens rotate on the server: using one spends it. Two requests that
- * both 401 must therefore not both refresh — the second would present a spent
- * token, which the server reads as a stolen one and answers by ending every
- * session on the account. So the first 401 starts the refresh and the rest
- * wait on this promise.
+ * Refresh tokens rotate on the server: using one spends it, and presenting a
+ * spent one reads as theft and ends every session on the account. So the
+ * first 401 starts the refresh and the rest wait on this promise. Tabs share
+ * the cookie, so a lock makes them take turns as well.
  */
 let refreshing: Promise<boolean> | null = null;
 
 async function refreshTokens(): Promise<boolean> {
-  const refreshToken = read(REFRESH_KEY);
-  if (!refreshToken) return false;
-
   const res = await fetch(`${BASE}/auth/refresh`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ refreshToken }),
+    credentials: "include",
   });
 
-  if (!res.ok) {
-    storeTokens(null);
+  if (res.status === 401) {
+    forgetToken();
+    sessionLost();
     return false;
   }
+  // The server is struggling, which says nothing about the session.
+  if (!res.ok) {
+    const { message, code } = await failureFrom(res);
+    throw new ApiError(res.status, message, code);
+  }
 
-  const body = (await res.json()) as TokenPair;
-  storeTokens({
-    accessToken: body.accessToken,
-    refreshToken: body.refreshToken,
-  });
+  const grant = (await res.json()) as TokenGrant;
+  if (accountId !== null && grant.account.id !== accountId) {
+    // Another tab signed in as someone else. This one must not carry on
+    // showing the first person while acting as the second.
+    accessToken = null;
+    accountId = null;
+    sessionLost();
+    return false;
+  }
+  keepToken(grant);
   return true;
 }
 
-function refreshOnce(): Promise<boolean> {
-  refreshing ??= refreshTokens().finally(() => {
+/** Gets a new access token from the cookie. False when there is no session. */
+export function refreshOnce(): Promise<boolean> {
+  // `locks` is missing on plain http, outside localhost.
+  const locks = navigator.locks as LockManager | undefined;
+  refreshing ??= (
+    locks ? locks.request("eventdesk-refresh", refreshTokens) : refreshTokens()
+  ).finally(() => {
     refreshing = null;
   });
   return refreshing;
@@ -127,16 +159,24 @@ interface Options {
 }
 
 async function send(path: string, options: Options): Promise<Response> {
-  const token = options.anonymous ? null : accessToken();
+  const token = options.anonymous ? null : accessToken;
+  // The browser writes a form's own content type, boundary included.
+  const isForm = options.body instanceof FormData;
   return fetch(`${BASE}${path}`, {
     method: options.method ?? "GET",
+    // Signing in and out set and clear the refresh cookie.
+    credentials: "include",
     headers: {
-      ...(options.body === undefined
+      ...(options.body === undefined || isForm
         ? {}
         : { "content-type": "application/json" }),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body: isForm
+      ? (options.body as FormData)
+      : options.body === undefined
+        ? undefined
+        : JSON.stringify(options.body),
   });
 }
 

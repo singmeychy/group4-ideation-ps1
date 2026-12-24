@@ -57,7 +57,6 @@ The organizer never sees Grab's internal approval: those stages read
 | Agreements | AI drafts from one standard template. Edit, *Mark reviewed*, *Send to organizer*. Signed deals show the signature and date; after the event, staff can enter results. |
 | Messages | Every thread, with quick counter-asks while a proposal is in review |
 | Budget | *Coming next* preview: a monthly budget, what is committed, and an AI-suggested split across pending proposals by merit. Suggestion only. |
-| Value model | How the estimate works, use rates by event kind, and the editable criteria weights |
 
 A run-through: **New proposal** → upload any PDF → submit. Switch to **Grab
 partnership team** → *Proposals* → open it → *Send offer to organizer*. Back to

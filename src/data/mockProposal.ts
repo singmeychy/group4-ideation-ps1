@@ -1,11 +1,11 @@
-import type { Agreement, Proposal, ProposalStatus } from "../types/proposal";
-import { PAST_DEALS } from "./pastDeals";
-import { estimateScores } from "../lib/score";
-import { meritValue } from "../lib/valuation";
-import { recommendScheme } from "../lib/scheme";
-import { draftCounterproposal } from "../lib/counterproposal";
-import { draftAgreement } from "../lib/agreement";
-import { isoFromToday } from "../lib/dates";
+import type { Agreement, Proposal, ProposalStatus } from "@/types/proposal";
+import { PAST_DEALS } from "@/data/pastDeals";
+import { estimateScores } from "@/shared/domain/score";
+import { meritValue } from "@/shared/domain/valuation";
+import { recommendScheme } from "@/shared/domain/scheme";
+import { draftCounterproposal } from "@/shared/domain/counterproposal";
+import { draftAgreement } from "@/features/agreements/agreement";
+import { isoFromToday } from "@/shared/format/dates";
 
 /**
  * The proposals the demo starts with — one or more at every stage, so each

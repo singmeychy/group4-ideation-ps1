@@ -1,5 +1,5 @@
-import type { PartnerKind } from "../types/proposal";
-import type { AudienceSegment } from "../lib/partner";
+import type { PartnerKind } from "@/types/proposal";
+import type { AudienceSegment } from "@/shared/domain/partner";
 
 /**
  * Partnerships Grab has already done. The value estimate and the promo

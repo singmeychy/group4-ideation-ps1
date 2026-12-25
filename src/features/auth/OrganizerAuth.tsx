@@ -447,8 +447,10 @@ export default function OrganizerAuth({
                     // Never `hidden`: Google measures this box to size its
                     // button, and a display:none box measures zero. Empty, it
                     // takes no height anyway, so the margin is what waits
-                    // until there is something to separate.
-                    "flex w-full justify-center overflow-hidden rounded-[10px]",
+                    // until there is something to separate. Never clipped:
+                    // Google's frame is larger than its button and overhangs
+                    // this box, so clipping cuts off the button's border.
+                    "flex w-full justify-center",
                     googleReady && "mt-4",
                     busy === "google" && "pointer-events-none opacity-60",
                   )}

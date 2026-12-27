@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { dealFromResults, useProposals } from "@/store/proposalStore";
+import { readReportApi } from "@/features/proposals/proposalsApi";
+import { isOffline } from "@/shared/api/api";
 import type { Proposal } from "@/types/proposal";
 import { staffStatus } from "@/shared/domain/status";
 import { eventOver, formatDay } from "@/shared/format/dates";
 import { dealUseRate } from "@/data/pastDeals";
-import { SignedBadge } from "@/features/agreements/AgreementView";
+import AgreementView, { SignedBadge } from "@/features/agreements/AgreementView";
 import Icon from "@/shared/ui/Icon";
 import { Badge, Button, Card, EmptyState, FieldLabel, SectionTitle } from "@/shared/ui/ui";
 import { inputClass } from "@/shared/ui/styles";
@@ -89,10 +91,30 @@ export default function StaffAgreements({
 /* --------------------------------------------------------- AgreementPanel */
 
 function AgreementPanel({ proposal: p, onBack }: { proposal: Proposal; onBack: () => void }) {
-  const { dispatch } = useProposals();
+  const { dispatch, markAgreementReviewed, sendAgreement } = useProposals();
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
   const agreement = p.agreement!;
   const editable = p.status === "approved";
   const file = agreement.file;
+  const canSend = (!!file || agreement.sections.length > 0) && !sending;
+
+  async function handleSend() {
+    if (!canSend) return;
+    setSending(true);
+    setError("");
+    try {
+      await sendAgreement(p.id);
+    } catch (err) {
+      setError(
+        isOffline(err) || !(err instanceof Error)
+          ? "Could not reach the server. The agreement was not sent."
+          : err.message
+      );
+    } finally {
+      setSending(false);
+    }
+  }
 
   return (
     <div className="space-y-3">
@@ -108,49 +130,62 @@ function AgreementPanel({ proposal: p, onBack }: { proposal: Proposal; onBack: (
       </div>
 
       {editable ? (
-        <Card className="p-5">
-          <label
-            className={cn(
-              "flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
-              file ? "border-brand-line bg-brand-soft" : "border-line hover:border-brand-line hover:bg-brand-soft/40"
-            )}
-          >
-            <span className="grid h-12 w-12 place-items-center rounded-full bg-surface text-brand shadow-soft">
-              <Icon name={file ? "check-circle" : "upload"} size={22} />
-            </span>
-            <span className="text-[14px] font-medium text-ink">
-              {file ? file.name : "Upload the agreement PDF"}
-            </span>
-            <span className="mt-1 inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white">
-              {file ? "Change file" : "Browse"}
-            </span>
-            <input
-              type="file"
-              accept=".pdf"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f)
-                  dispatch({
-                    type: "attachAgreement",
-                    id: p.id,
-                    file: { name: f.name, size: f.size, url: URL.createObjectURL(f) },
-                  });
-                e.target.value = "";
-              }}
-            />
-          </label>
-          <div className="mt-4 flex justify-end">
-            <Button
-              size="sm"
-              icon="send"
-              disabled={!file}
-              onClick={() => dispatch({ type: "sendAgreement", id: p.id })}
+        <>
+          {!file && agreement.sections.length > 0 && (
+            <AgreementView proposal={p} agreement={agreement} />
+          )}
+          <Card className="p-5">
+            <label
+              className={cn(
+                "flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
+                file ? "border-brand-line bg-brand-soft" : "border-line hover:border-brand-line hover:bg-brand-soft/40"
+              )}
             >
-              Send to organizer
-            </Button>
-          </div>
-        </Card>
+              <span className="grid h-12 w-12 place-items-center rounded-full bg-surface text-brand shadow-soft">
+                <Icon name={file ? "check-circle" : "upload"} size={22} />
+              </span>
+              <span className="text-[14px] font-medium text-ink">
+                {file ? file.name : "Upload a custom agreement PDF (optional)"}
+              </span>
+              <span className="mt-1 inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white">
+                {file ? "Change file" : "Browse"}
+              </span>
+              <input
+                type="file"
+                accept=".pdf"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    dispatch({
+                      type: "attachAgreement",
+                      id: p.id,
+                      file: { name: f.name, size: f.size, url: URL.createObjectURL(f) },
+                    });
+                    void markAgreementReviewed(p.id).catch(() => undefined);
+                  }
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            {error && (
+              <p role="alert" className="mt-3 flex items-center gap-1.5 text-[12px] text-warn">
+                <Icon name="info" size={12} className="shrink-0" />
+                {error}
+              </p>
+            )}
+            <div className="mt-4 flex justify-end">
+              <Button
+                size="sm"
+                icon="send"
+                disabled={!canSend}
+                onClick={() => void handleSend()}
+              >
+                {sending ? "Sending…" : "Send to organizer"}
+              </Button>
+            </div>
+          </Card>
+        </>
       ) : (
         <>
           <Card className="flex flex-wrap items-center gap-3 p-3">
@@ -192,27 +227,58 @@ function AgreementPanel({ proposal: p, onBack }: { proposal: Proposal; onBack: (
  * for a similar event learns from this one.
  */
 function ResultsCard({ proposal: p }: { proposal: Proposal }) {
-  const { dispatch } = useProposals();
+  const { saveResults } = useProposals();
   const over = eventOver(p.date, p.endDate);
   const [attendance, setAttendance] = useState(p.results ? String(p.results.attendance) : "");
   const [codesUsed, setCodesUsed] = useState(p.results ? String(p.results.codesUsed) : "");
   const [newUsers, setNewUsers] = useState(p.results ? String(p.results.newUsers) : "");
+  const [totalDiscountCost, setTotalDiscountCost] = useState<number | undefined>(
+    p.results?.totalDiscountCost
+  );
   const [reading, setReading] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
-  // A stand-in for reading the organizer's report: it fills plausible
-  // numbers so the demo never needs typing.
-  useEffect(() => {
-    if (!reading) return;
-    const t = setTimeout(() => {
-      const codes = p.offer?.scheme.codes ?? 200;
-      const rate = p.offer?.scheme.useRate ?? 0.5;
-      setAttendance(String(Math.round(p.audienceSize * 1.08)));
-      setCodesUsed(String(Math.round(codes * rate * 0.94)));
-      setNewUsers(String(Math.round(codes * rate * 0.3)));
+  async function handleUploadReport(file: File) {
+    setError("");
+    setReading(file.name);
+    try {
+      const report = await readReportApi(p.id, file);
+      if (report.totals.claimed !== null) setCodesUsed(String(report.totals.claimed));
+      if (report.newRiders !== null) setNewUsers(String(report.newRiders));
+      if (report.totals.totalDiscountCost !== null) {
+        setTotalDiscountCost(report.totals.totalDiscountCost);
+      }
+    } catch (err) {
+      setError(
+        isOffline(err) || !(err instanceof Error)
+          ? "Could not reach the server to read the report."
+          : err.message
+      );
+    } finally {
       setReading(null);
-    }, 1200);
-    return () => clearTimeout(t);
-  }, [reading, p]);
+    }
+  }
+
+  async function handleSave() {
+    if (saving || !!reading) return;
+    setSaving(true);
+    setError("");
+    try {
+      await saveResults(p.id, {
+        ...values,
+        ...(totalDiscountCost !== undefined ? { totalDiscountCost } : {}),
+      });
+    } catch (err) {
+      setError(
+        isOffline(err) || !(err instanceof Error)
+          ? "Could not reach the server. Results were not saved."
+          : err.message
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
 
   if (!over) {
     return (
@@ -273,14 +339,21 @@ function ResultsCard({ proposal: p }: { proposal: Proposal }) {
         </p>
       )}
 
+      {error && (
+        <p role="alert" className="mt-2.5 flex items-center gap-1.5 text-[12px] text-warn">
+          <Icon name="info" size={12} className="shrink-0" />
+          {error}
+        </p>
+      )}
+
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button
           size="sm"
           icon="check"
-          disabled={!valid || !!reading}
-          onClick={() => dispatch({ type: "saveResults", id: p.id, results: values })}
+          disabled={!valid || !!reading || saving}
+          onClick={() => void handleSave()}
         >
-          {p.results ? "Update results" : "Save results"}
+          {saving ? "Saving…" : p.results ? "Update results" : "Save results"}
         </Button>
         <label
           className={cn(
@@ -292,11 +365,11 @@ function ResultsCard({ proposal: p }: { proposal: Proposal }) {
           {reading ? `Reading ${reading}…` : "Upload report"}
           <input
             type="file"
-            accept=".pdf,.csv,.xlsx"
+            accept=".pdf"
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) setReading(f.name);
+              if (f) void handleUploadReport(f);
               e.target.value = "";
             }}
           />

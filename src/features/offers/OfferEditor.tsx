@@ -225,6 +225,7 @@ export function DraftCard({
   onRegenerate,
   drafting,
   stale,
+  error,
 }: {
   text: string;
   onChange: (text: string) => void;
@@ -232,6 +233,8 @@ export function DraftCard({
   drafting: boolean;
   /** The offer changed after the reviewer edited the text by hand. */
   stale: boolean;
+  /** Why the last Regenerate failed, if it did. */
+  error?: string;
 }) {
   return (
     <Card className="p-3.5">
@@ -250,6 +253,16 @@ export function DraftCard({
           {drafting ? "Drafting…" : "Regenerate"}
         </Button>
       </div>
+
+      {error && !drafting && (
+        <p
+          role="alert"
+          className="mb-2 flex items-center gap-1.5 rounded-lg bg-warn-soft px-2.5 py-1.5 text-[12px] text-warn"
+        >
+          <Icon name="info" size={12} className="shrink-0" />
+          {error}
+        </p>
+      )}
 
       {stale && (
         <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-warn-soft px-2.5 py-1.5 text-[12px] text-warn">

@@ -5,6 +5,8 @@ import { estimateScores } from "@/shared/domain/score";
 import { meritValue } from "@/shared/domain/valuation";
 import { recommendScheme, schemeCost } from "@/shared/domain/scheme";
 import { draftCounterproposal } from "@/shared/domain/counterproposal";
+import { draftOfferMessage, openDeck } from "@/features/proposals/proposalsApi";
+import { isOffline } from "@/shared/api/api";
 import { inReview, reachedAt } from "@/shared/domain/status";
 import { PARTNER_KINDS, proposalRef } from "@/shared/domain/partner";
 import { discountById, usd } from "@/shared/domain/promo";
@@ -42,8 +44,20 @@ export default function ProposalDetail({
   /** Called after an offer is sent or the proposal declined. */
   onDecided?: (outcome: "sent" | "declined") => void;
 }) {
-  const { dispatch, scoring, pastDeals } = useProposals();
+  const {
+    scoring,
+    pastDeals,
+    startReview,
+    setScores,
+    markDeckRead,
+    sendOffer: sendOfferAction,
+    declineProposal,
+  } = useProposals();
   const body = useRef<HTMLDivElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [openingDeck, setOpeningDeck] = useState(false);
+  const [actionFailure, setActionFailure] = useState<{ id: string; text: string } | null>(null);
+  const actionError = actionFailure?.id === proposal.id ? actionFailure.text : "";
 
   // A proposal arrives unread; the pause stands in for the AI reading it.
   // Everything the organizer typed is shown at once — only the AI waits.
@@ -52,17 +66,17 @@ export default function ProposalDetail({
 
   useEffect(() => {
     // Opening a new proposal is what starts its review.
-    dispatch({ type: "startReview", id: proposal.id });
-  }, [proposal.id, dispatch]);
+    void startReview(proposal.id).catch(() => undefined);
+  }, [proposal.id, startReview]);
 
   useEffect(() => {
     if (!reading) return;
     const timer = setTimeout(
-      () => dispatch({ type: "setScores", id: proposal.id, scores: estimateScores(proposal) }),
+      () => void setScores(proposal.id, estimateScores(proposal)).catch(() => undefined),
       1800
     );
     return () => clearTimeout(timer);
-  }, [reading, proposal, dispatch]);
+  }, [reading, proposal, setScores]);
 
   useEffect(() => {
     body.current?.scrollTo({ top: 0 });
@@ -86,38 +100,99 @@ export default function ProposalDetail({
   const terms = calcTerms ?? startTerms();
 
   // The draft follows the offer until the reviewer types in it.
-  const [variant, setVariant] = useState(0);
   const [custom, setCustom] = useState<{ text: string; terms: string } | null>(null);
   const [drafting, setDrafting] = useState(false);
-  const generated = draftCounterproposal(proposal, terms, variant);
+  /** Why the AI draft failed, for this proposal only; the text already there stays. */
+  const [draftFailure, setDraftFailure] = useState<{ id: string; text: string } | null>(null);
+  const draftError = draftFailure?.id === proposal.id ? draftFailure.text : "";
+  const generated = draftCounterproposal(proposal, terms, 0);
   const draft = custom?.text ?? generated;
   const stale = custom !== null && custom.terms !== JSON.stringify(terms);
 
-  function regenerate() {
+  /** Asks the AI (through the backend) for a new draft. */
+  async function regenerate() {
     setDrafting(true);
-    setCustom(null);
-    setTimeout(() => {
-      setVariant((v) => v + 1);
+    setDraftFailure(null);
+    try {
+      const message = await draftOfferMessage(proposal.id, terms);
+      setCustom({ text: message, terms: JSON.stringify(terms) });
+    } catch (err) {
+      setDraftFailure({
+        id: proposal.id,
+        text:
+          isOffline(err) || !(err instanceof Error)
+            ? "Could not reach the server. The draft below is unchanged."
+            : err.message,
+      });
+    } finally {
       setDrafting(false);
-    }, 700);
+    }
   }
 
   const cost = schemeCost(terms.scheme);
 
-  function sendOffer() {
-    dispatch({
-      type: "sendOffer",
-      id: proposal.id,
-      terms: { ...terms, inKind: terms.inKind.map((i) => i.trim()).filter(Boolean) },
-      message: draft.trim(),
-    });
-    onDecided?.("sent");
+  async function sendOffer() {
+    if (saving) return;
+    setSaving(true);
+    setActionFailure(null);
+    try {
+      await sendOfferAction(
+        proposal.id,
+        { ...terms, inKind: terms.inKind.map((i) => i.trim()).filter(Boolean) },
+        draft.trim()
+      );
+      onDecided?.("sent");
+    } catch (err) {
+      setActionFailure({
+        id: proposal.id,
+        text:
+          isOffline(err) || !(err instanceof Error)
+            ? "Could not reach the server. The offer was not sent."
+            : err.message,
+      });
+    } finally {
+      setSaving(false);
+    }
   }
 
+  async function handleOpenDeck() {
+    if (openingDeck) return;
+    setOpeningDeck(true);
+    setActionFailure(null);
+    try {
+      await openDeck(proposal.id);
+      void markDeckRead(proposal.id).catch(() => undefined);
+    } catch (err) {
+      setActionFailure({
+        id: proposal.id,
+        text:
+          isOffline(err) || !(err instanceof Error)
+            ? "Could not reach the server to open the deck."
+            : err.message,
+      });
+    } finally {
+      setOpeningDeck(false);
+    }
+  }
 
-  function decline() {
-    dispatch({ type: "setStatus", id: proposal.id, status: "declined" });
-    onDecided?.("declined");
+  async function decline() {
+    if (saving) return;
+    setSaving(true);
+    setActionFailure(null);
+    try {
+      await declineProposal(proposal.id);
+      onDecided?.("declined");
+    } catch (err) {
+      setActionFailure({
+        id: proposal.id,
+        text:
+          isOffline(err) || !(err instanceof Error)
+            ? "Could not reach the server. The proposal was not declined."
+            : err.message,
+      });
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -221,28 +296,15 @@ export default function ProposalDetail({
               )}
             </p>
           </div>
-          {proposal.attachment.url ? (
-            <a
-              href={proposal.attachment.url}
-              target="_blank"
-              rel="noreferrer"
-              onClick={() => dispatch({ type: "markDeckRead", id: proposal.id })}
-              className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-medium text-white transition-colors hover:bg-brand-dark"
-            >
-              <Icon name="external" size={15} />
-              Open deck
-            </a>
-          ) : (
-            <Button
-              size="sm"
-              variant="secondary"
-              icon="check"
-              disabled={!!proposal.deckReadAt}
-              onClick={() => dispatch({ type: "markDeckRead", id: proposal.id })}
-            >
-              {proposal.deckReadAt ? "Marked read" : "Mark as read"}
-            </Button>
-          )}
+          <Button
+            size="sm"
+            variant="primary"
+            icon="external"
+            disabled={openingDeck}
+            onClick={() => void handleOpenDeck()}
+          >
+            {openingDeck ? "Opening…" : "Open deck"}
+          </Button>
         </Card>
 
         {/* Is it fair, and can we trust them — the AI's work, after the facts. */}
@@ -272,9 +334,10 @@ export default function ProposalDetail({
             <DraftCard
               text={draft}
               onChange={(text) => setCustom({ text, terms: JSON.stringify(terms) })}
-              onRegenerate={regenerate}
+              onRegenerate={() => void regenerate()}
               drafting={drafting}
               stale={stale}
+              error={draftError}
             />
           </>
         )}
@@ -282,15 +345,21 @@ export default function ProposalDetail({
 
       {/* f: the decision stays put, however far the body is scrolled. */}
       <div className="shrink-0 border-t border-line bg-surface p-3">
+        {actionError && (
+          <p role="alert" className="mb-2 flex items-center gap-1.5 rounded-lg bg-warn-soft px-2.5 py-1.5 text-[12px] text-warn">
+            <Icon name="info" size={12} className="shrink-0" />
+            {actionError}
+          </p>
+        )}
         {reviewing ? (
           <div className="flex flex-wrap gap-2">
             <Button
               className="min-w-[180px] flex-[2]"
               icon="send"
-              disabled={reading || drafting || !draft.trim() || terms.scheme.codes < 1}
-              onClick={sendOffer}
+              disabled={reading || drafting || saving || !draft.trim() || terms.scheme.codes < 1}
+              onClick={() => void sendOffer()}
             >
-              Send
+              {saving ? "Sending…" : "Send"}
             </Button>
             <Button
               className="flex-1"
@@ -300,7 +369,13 @@ export default function ProposalDetail({
             >
               Chat
             </Button>
-            <Button className="flex-1" variant="danger" icon="x" disabled={reading} onClick={decline}>
+            <Button
+              className="flex-1"
+              variant="danger"
+              icon="x"
+              disabled={reading || saving}
+              onClick={() => void decline()}
+            >
               Decline
             </Button>
           </div>

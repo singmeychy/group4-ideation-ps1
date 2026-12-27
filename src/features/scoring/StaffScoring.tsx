@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useProposals } from "@/store/proposalStore";
+import { isOffline } from "@/shared/api/api";
 import { SCORE_LABELS } from "@/shared/domain/score";
 import {
   DEFAULT_SCORING,
@@ -46,14 +47,46 @@ const steps: { icon: IconName; title: string; text: string }[] = [
  * come in.
  */
 export default function StaffScoring() {
-  const { scoring, proposals, pastDeals, dispatch } = useProposals();
-  const [percents, setPercents] = useState(() => weightPercents(scoring));
+  const { scoring, proposals, pastDeals, updateScoring } = useProposals();
+  const [edited, setEdited] = useState<Record<keyof typeof scoring.weights, number> | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const percents = edited ?? weightPercents(scoring);
+  const setPercents = (
+    next:
+      | Record<keyof typeof scoring.weights, number>
+      | ((prev: Record<keyof typeof scoring.weights, number>) => Record<keyof typeof scoring.weights, number>)
+  ) => {
+    setSaveError("");
+    setEdited((prev) => {
+      const base = prev ?? weightPercents(scoring);
+      return typeof next === "function" ? next(base) : next;
+    });
+  };
 
   const total = percentTotal(percents);
   const errors = scoringErrors(percents);
   const draft = withPercents(percents);
   const dirty = !sameScoring(draft, scoring);
   const affected = proposals.filter((p) => !p.offer).length;
+
+  async function handleSave() {
+    if (!dirty || errors.length > 0 || saving) return;
+    setSaving(true);
+    setSaveError("");
+    try {
+      await updateScoring(draft);
+      setEdited(null);
+    } catch (err) {
+      setSaveError(
+        isOffline(err) || !(err instanceof Error)
+          ? "Could not reach the server. Weights were not saved."
+          : err.message
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const reported = pastDeals.filter((d) => d.results);
   const fromPortal = pastDeals.filter((d) => d.fromPortal).length;
@@ -174,6 +207,11 @@ export default function StaffScoring() {
               <Icon name="x" size={13} className="mt-px shrink-0" />
               {errors[0]}
             </p>
+          ) : saveError ? (
+            <p role="alert" className="flex items-start gap-1.5 text-[12px] text-warn">
+              <Icon name="info" size={13} className="mt-px shrink-0" />
+              {saveError}
+            </p>
           ) : (
             <p className="text-[12px] text-ink-3">
               {dirty
@@ -184,7 +222,7 @@ export default function StaffScoring() {
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           {dirty && (
-            <Button size="sm" variant="secondary" onClick={() => setPercents(weightPercents(scoring))}>
+            <Button size="sm" variant="secondary" disabled={saving} onClick={() => setEdited(null)}>
               Discard
             </Button>
           )}
@@ -192,7 +230,7 @@ export default function StaffScoring() {
             size="sm"
             variant="secondary"
             icon="refresh"
-            disabled={sameScoring(draft, DEFAULT_SCORING)}
+            disabled={saving || sameScoring(draft, DEFAULT_SCORING)}
             onClick={() => setPercents(weightPercents(DEFAULT_SCORING))}
           >
             Restore defaults
@@ -200,10 +238,10 @@ export default function StaffScoring() {
           <Button
             size="sm"
             icon="check"
-            disabled={!dirty || errors.length > 0}
-            onClick={() => dispatch({ type: "setScoring", scoring: draft })}
+            disabled={!dirty || errors.length > 0 || saving}
+            onClick={() => void handleSave()}
           >
-            Save weights
+            {saving ? "Saving…" : "Save weights"}
           </Button>
         </div>
       </Card>

@@ -71,7 +71,7 @@ export default function StaffPage({ onSignOut }: { onSignOut: () => void }) {
         }}
         counts={{
           proposals: count((p) => inReview(p.status)),
-          approvals: count((p) => p.status === "pending_approval"),
+          approvals: count((p) => p.status === "pending_approval" || p.status === "offer_accepted"),
           agreements: count((p) => p.status === "approved"),
         }}
       />

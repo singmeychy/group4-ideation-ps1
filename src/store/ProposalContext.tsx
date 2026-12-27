@@ -1,46 +1,29 @@
-import { useCallback, useEffect, useReducer, useState, type ReactNode } from "react";
-import {
-  ProposalContext,
-  isDemoProposal,
-  mockMessages,
-  reducer,
-} from "@/store/proposalStore";
+import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { GREETING_MESSAGE, ProposalContext, reducer } from "@/store/proposalStore";
 import { fetchMessages, postMessage } from "@/features/messages/messagesApi";
-import { fetchProposals } from "@/features/proposals/proposalsApi";
+import {
+  acceptOfferApi,
+  approveOfferApi,
+  counterOfferApi,
+  declineProposalApi,
+  fetchProposals,
+  generateAgreementApi,
+  markAgreementReviewedApi,
+  markDeckReadApi,
+  saveResultsApi,
+  sendAgreementApi,
+  sendBackOfferApi,
+  sendOfferApi,
+  setScoresApi,
+  signAgreementApi,
+  startReviewApi,
+  submitForApprovalApi,
+} from "@/features/proposals/proposalsApi";
+import { fetchPastDeals, fetchScoring, saveScoring } from "@/features/scoring/scoringApi";
 import type { Role } from "@/features/auth/roles";
-import { mockProposals } from "@/data/mockProposal";
-import { PAST_DEALS } from "@/data/pastDeals";
-import { DEFAULT_SCORING } from "@/shared/domain/scoring";
-import type { Message, Sender } from "@/types/message";
-
-/**
- * Seeded offers and counters belong in their threads too, so a conversation
- * opened mid-demo reads as the deal actually went.
- */
-const seededMessages: Message[] = mockProposals.flatMap((p) => {
-  const out: Message[] = [];
-  if (p.offer) {
-    out.push({
-      id: `seed-offer-${p.id}`,
-      proposalId: p.id,
-      from: "staff",
-      text: p.offer.message,
-      time: p.offer.sentAt,
-    });
-  }
-  if (p.counter) {
-    out.push({
-      id: `seed-counter-${p.id}`,
-      proposalId: p.id,
-      from: "organizer",
-      text: `Proposed changes: ${p.counter.changes.join(", ")}.\n\n${p.counter.message}`,
-      time: p.counter.at,
-    });
-  }
-  return out;
-});
-
-const initialMessages = [...mockMessages, ...seededMessages].sort((a, b) => a.time - b.time);
+import { DEFAULT_SCORING, type ScoringConfig } from "@/shared/domain/scoring";
+import type { Sender } from "@/types/message";
+import type { OfferTerms, Results, Scores } from "@/types/proposal";
 
 /**
  * How often an open tab asks for news. The API allows 120 requests a minute
@@ -57,13 +40,18 @@ interface Props {
 
 export function ProposalProvider({ role, children }: Props) {
   const [state, dispatch] = useReducer(reducer, {
-    proposals: mockProposals,
-    messages: initialMessages,
+    proposals: [],
+    messages: [GREETING_MESSAGE],
     scoring: DEFAULT_SCORING,
-    pastDeals: PAST_DEALS,
+    pastDeals: [],
     budget: 3000,
   });
   const [syncFailed, setSyncFailed] = useState(false);
+
+  const proposalsRef = useRef(state.proposals);
+  useEffect(() => {
+    proposalsRef.current = state.proposals;
+  }, [state.proposals]);
 
   useEffect(() => {
     if (!role) return;
@@ -92,12 +80,25 @@ export function ProposalProvider({ role, children }: Props) {
       }
     }
 
+    async function syncStaffData() {
+      if (role !== "staff") return;
+      try {
+        const [scoring, pastDeals] = await Promise.all([fetchScoring(), fetchPastDeals()]);
+        if (!live) return;
+        dispatch({ type: "setScoring", scoring });
+        dispatch({ type: "receivePastDeals", pastDeals });
+      } catch {
+        // Non-blocking: defaults remain usable if the server is temporarily unreachable.
+      }
+    }
+
     function syncAll() {
       void syncProposals();
       void syncMessages();
     }
 
     syncAll();
+    void syncStaffData();
     const messageTimer = setInterval(() => void syncMessages(), MESSAGES_EVERY);
     const proposalTimer = setInterval(() => void syncProposals(), PROPOSALS_EVERY);
     document.addEventListener("visibilitychange", syncAll);
@@ -110,16 +111,131 @@ export function ProposalProvider({ role, children }: Props) {
     };
   }, [role]);
 
-  const sendMessage = useCallback(async (threadId: string, from: Sender, text: string) => {
-    if (isDemoProposal(threadId)) {
-      dispatch({ type: "sendMessage", proposalId: threadId, from, text });
-      return;
-    }
+  const sendMessage = useCallback(async (threadId: string, _from: Sender, text: string) => {
     dispatch({ type: "receiveMessages", messages: [await postMessage(threadId, text)] });
   }, []);
 
+  const startReview = useCallback(async (id: string) => {
+    const current = proposalsRef.current.find((p) => p.id === id);
+    if (!current || current.status !== "submitted") return;
+    const updated = await startReviewApi(id);
+    dispatch({ type: "receiveProposals", proposals: [updated] });
+  }, []);
+
+  const markDeckRead = useCallback(async (id: string) => {
+    const current = proposalsRef.current.find((p) => p.id === id);
+    if (current?.deckReadAt) return;
+    const updated = await markDeckReadApi(id);
+    dispatch({ type: "receiveProposals", proposals: [updated] });
+  }, []);
+
+  const setScores = useCallback(async (id: string, scores: Scores) => {
+    const updated = await setScoresApi(id, scores);
+    dispatch({ type: "receiveProposals", proposals: [updated] });
+  }, []);
+
+  const declineProposal = useCallback(async (id: string) => {
+    const updated = await declineProposalApi(id);
+    dispatch({ type: "receiveProposals", proposals: [updated] });
+  }, []);
+
+  const sendOffer = useCallback(async (id: string, terms: OfferTerms, message: string) => {
+    const updated = await sendOfferApi(id, terms, message);
+    dispatch({ type: "receiveProposals", proposals: [updated] });
+  }, []);
+
+  const acceptOffer = useCallback(async (id: string) => {
+    const updated = await acceptOfferApi(id);
+    dispatch({ type: "receiveProposals", proposals: [updated] });
+  }, []);
+
+  const counterOffer = useCallback(async (id: string, changes: string[], message: string) => {
+    const updated = await counterOfferApi(id, changes, message);
+    dispatch({ type: "receiveProposals", proposals: [updated] });
+  }, []);
+
+  const approveOffer = useCallback(async (id: string) => {
+    const current = proposalsRef.current.find((p) => p.id === id);
+    if (!current || !current.offer) return;
+    // The organizer's acceptance lands in `offer_accepted`; the server requires
+    // `pending_approval` before approval, so advance it first if needed.
+    if (current.status === "offer_accepted") {
+      await submitForApprovalApi(id);
+    }
+    await approveOfferApi(id);
+    const withAgreement = await generateAgreementApi(id);
+    dispatch({ type: "receiveProposals", proposals: [withAgreement] });
+  }, []);
+
+  const sendBackOffer = useCallback(async (id: string, note: string) => {
+    const current = proposalsRef.current.find((p) => p.id === id);
+    if (!current) return;
+    if (current.status === "offer_accepted") {
+      await submitForApprovalApi(id);
+    }
+    const updated = await sendBackOfferApi(id, note);
+    dispatch({ type: "receiveProposals", proposals: [updated] });
+  }, []);
+
+  const markAgreementReviewed = useCallback(async (id: string) => {
+    const updated = await markAgreementReviewedApi(id);
+    dispatch({ type: "receiveProposals", proposals: [updated] });
+  }, []);
+
+  const sendAgreement = useCallback(async (id: string) => {
+    const current = proposalsRef.current.find((p) => p.id === id);
+    if (!current) return;
+    if (!current.agreement) {
+      await generateAgreementApi(id);
+    }
+    if (!current.agreement?.reviewedAt) {
+      await markAgreementReviewedApi(id);
+    }
+    const updated = await sendAgreementApi(id);
+    dispatch({ type: "receiveProposals", proposals: [updated] });
+  }, []);
+
+  const signAgreement = useCallback(async (id: string, name: string) => {
+    const updated = await signAgreementApi(id, name);
+    dispatch({ type: "receiveProposals", proposals: [updated] });
+  }, []);
+
+  const saveResults = useCallback(async (id: string, results: Omit<Results, "enteredAt">) => {
+    const updated = await saveResultsApi(id, results);
+    dispatch({ type: "receiveProposals", proposals: [updated] });
+    void fetchPastDeals()
+      .then((pastDeals) => dispatch({ type: "receivePastDeals", pastDeals }))
+      .catch(() => undefined);
+  }, []);
+
+  const updateScoring = useCallback(async (scoring: ScoringConfig) => {
+    const saved = await saveScoring(scoring);
+    dispatch({ type: "setScoring", scoring: saved });
+  }, []);
+
   return (
-    <ProposalContext.Provider value={{ ...state, dispatch, sendMessage, syncFailed }}>
+    <ProposalContext.Provider
+      value={{
+        ...state,
+        dispatch,
+        sendMessage,
+        startReview,
+        markDeckRead,
+        setScores,
+        declineProposal,
+        sendOffer,
+        acceptOffer,
+        counterOffer,
+        approveOffer,
+        sendBackOffer,
+        markAgreementReviewed,
+        sendAgreement,
+        signAgreement,
+        saveResults,
+        updateScoring,
+        syncFailed,
+      }}
+    >
       {children}
     </ProposalContext.Provider>
   );

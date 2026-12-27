@@ -140,6 +140,7 @@ export interface Results {
   attendance: number;
   codesUsed: number;
   newUsers: number;
+  totalDiscountCost?: number;
   enteredAt: number;
 }
 

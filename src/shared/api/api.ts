@@ -204,6 +204,20 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** Authenticated binary download (e.g. a PDF deck), with the same 401 refresh retry. */
+export async function apiBlob(path: string): Promise<Blob> {
+  let res = await send(path, { method: "GET" });
+  if (res.status === 401) {
+    const recovered = await refreshOnce();
+    if (recovered) res = await send(path, { method: "GET" });
+  }
+  if (!res.ok) {
+    const { message, code } = await failureFrom(res);
+    throw new ApiError(res.status, message, code);
+  }
+  return res.blob();
+}
+
 /**
  * Nest sends `{ message, error }`, and `message` is an array when a DTO fails
  * validation. Anything else — a proxy error page, a dead server — must still
@@ -216,8 +230,6 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
 async function failureFrom(
   res: Response,
 ): Promise<{ message: string; code?: string }> {
-  if (res.status === 429) return { message: TOO_MANY };
-
   let code: string | undefined;
   try {
     const body = (await res.json()) as { message?: unknown; error?: unknown };
@@ -225,11 +237,15 @@ async function failureFrom(
     if (typeof error === "string" && /^[A-Z][A-Z0-9_]+$/.test(error)) {
       code = error;
     }
+    // A 429 with a code of our own (AI_BUSY, AI_LIMIT) says what to do and
+    // when; the throttler's own 429 does not, so that one is replaced below.
+    if (res.status === 429 && !code) return { message: TOO_MANY };
     if (Array.isArray(message)) return { message: message.join(" "), code };
     if (typeof message === "string" && message) return { message, code };
   } catch {
     // Not JSON.
   }
+  if (res.status === 429) return { message: TOO_MANY, code };
   return {
     message:
       res.status >= 500

@@ -29,10 +29,10 @@ export default function OfferSummary({
     <div className={cn("space-y-3", className)}>
       {staff && (
         <div className="grid grid-cols-2 gap-2 @xl:grid-cols-4">
-          <Figure label="Value" value={usd(terms.value)} />
+          <Figure label="Cash" value={usd(s.cash??0)} />
           <Figure label="Expected cost" value={usd(schemeCost(s))} />
           <Figure label="Codes" value={s.codes.toLocaleString()} />
-          <Figure label="Expected use" value={`${Math.round(s.useRate * 100)}%`} />
+          <Figure label="Expected use" value={s.codes ? `${Math.round(s.useRate * 100)}%` : "—"} />
         </div>
       )}
 

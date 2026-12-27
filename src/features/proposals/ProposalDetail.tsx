@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useProposals } from "@/store/proposalStore";
 import type { OfferTerms, PromoScheme, Proposal } from "@/types/proposal";
 import { estimateScores } from "@/shared/domain/score";
-import { meritValue } from "@/shared/domain/valuation";
-import { recommendScheme, schemeCost } from "@/shared/domain/scheme";
+import { useSponsorship } from '@/features/scoring/useSponsorship';
+import { recommendScheme, schemeCost, describeOffer } from "@/shared/domain/scheme";
 import { draftCounterproposal } from "@/shared/domain/counterproposal";
 import { draftOfferMessage, openDeck } from "@/features/proposals/proposalsApi";
 import { isOffline } from "@/shared/api/api";
 import { inReview, reachedAt } from "@/shared/domain/status";
 import { PARTNER_KINDS, proposalRef } from "@/shared/domain/partner";
-import { discountById, usd } from "@/shared/domain/promo";
+import { usd } from "@/shared/domain/promo";
 import { formatDates, formatDay } from "@/shared/format/dates";
 import Icon from "@/shared/ui/Icon";
 import { Button, Card } from "@/shared/ui/ui";
@@ -45,8 +45,6 @@ export default function ProposalDetail({
   onDecided?: (outcome: "sent" | "declined") => void;
 }) {
   const {
-    scoring,
-    pastDeals,
     startReview,
     setScores,
     markDeckRead,
@@ -82,14 +80,7 @@ export default function ProposalDetail({
     body.current?.scrollTo({ top: 0 });
   }, [proposal.id]);
 
-  const estimate = useMemo(
-    () => meritValue(proposal, pastDeals, scoring),
-    [proposal, pastDeals, scoring]
-  );
-  const rec = useMemo(
-    () => recommendScheme(proposal, estimate.mid, pastDeals),
-    [proposal, estimate.mid, pastDeals]
-  );
+  const rec = useMemo(()=>recommendScheme(proposal),[proposal]);
 
   // A countered or sent-back offer starts from what was last on the table.
   const startTerms = (): OfferTerms => {
@@ -97,7 +88,10 @@ export default function ProposalDetail({
     const { value, scheme, asks, inKind } = proposal.offer;
     return { value, scheme, asks, inKind };
   };
-  const terms = calcTerms ?? startTerms();
+  const {price,data}=useSponsorship(proposal);
+  const base=calcTerms ?? startTerms();
+  const terms=reviewing ? price(base) : base;
+  const promo=data?.promo_options[terms.scheme.discountId];
 
   // The draft follows the offer until the reviewer types in it.
   const [custom, setCustom] = useState<{ text: string; terms: string } | null>(null);
@@ -129,7 +123,7 @@ export default function ProposalDetail({
     }
   }
 
-  const cost = schemeCost(terms.scheme);
+
 
   async function sendOffer() {
     if (saving) return;
@@ -246,17 +240,9 @@ export default function ProposalDetail({
               Key ask
             </p>
             <p className="tnum mt-1 text-xl font-medium text-ink">
-              {(proposal.offer && !reviewing ? proposal.offer.scheme.codes : terms.scheme.codes).toLocaleString()}{" "}
-              codes
+              {proposal.keyAsk.split(" — ")[0]}
             </p>
-            <Bullets
-              items={[
-                `≈ ${usd(proposal.offer && !reviewing ? schemeCost(proposal.offer.scheme) : cost)} expected cost`,
-                discountById((proposal.offer && !reviewing ? proposal.offer.scheme : terms.scheme).discountId)
-                  .label,
-                ...splitList(proposal.keyAsk),
-              ]}
-            />
+            <Bullets items={splitList(proposal.keyAsk.split(" — ").slice(1).join(" — "))} />
           </div>
           <div className="rounded-xl border border-brand-line bg-brand-soft p-3.5">
             <p className="flex items-center gap-1.5 text-[11px] font-medium text-brand-dark">
@@ -321,7 +307,7 @@ export default function ProposalDetail({
                     ? { label: `Sent ${formatShort(proposal.offer.sentAt)}`, tone: "brand" }
                     : { label: "Not sent", tone: "muted" }
               }
-              basedOn={rec.useRate.basedOn.length}
+              basedOn={terms.scheme.codes && promo?.status==="ok" ? promo.closest_events.length : 0}
               action={proposal.offer && !reviewing ? "View offer" : "Build offer"}
               onOpen={onOpenCalculator}
             />
@@ -356,7 +342,7 @@ export default function ProposalDetail({
             <Button
               className="min-w-[180px] flex-[2]"
               icon="send"
-              disabled={reading || drafting || saving || !draft.trim() || terms.scheme.codes < 1}
+              disabled={reading || drafting || saving || !draft.trim() || (!terms.scheme.codes && !terms.scheme.cash && !terms.inKind.some(x=>x.trim())) || (terms.scheme.codes>0 && !terms.scheme.useRate) || stale}
               onClick={() => void sendOffer()}
             >
               {saving ? "Sending…" : "Send"}
@@ -480,8 +466,8 @@ function OfferCard({
   onOpen: () => void;
 }) {
   const tiles = [
-    { label: "Expected use", value: `~${Math.round(scheme.useRate * 100)}%` },
-    { label: "Expected cost", value: `≈ ${usd(schemeCost(scheme))}` },
+    { label: "Expected use", value: scheme.codes && scheme.useRate ? `~${Math.round(scheme.useRate * 100)}%` : "—" },
+    { label: "Expected cost", value: scheme.codes && !scheme.useRate ? "—" : `≈ ${usd(schemeCost(scheme))}` },
     { label: "Based on", value: basedOn ? `${basedOn} event${basedOn === 1 ? "" : "s"}` : "—" },
   ];
   return (
@@ -490,7 +476,7 @@ function OfferCard({
         <div className="min-w-0 flex-1">
           <p className="text-[13px] text-ink-3">Offer</p>
           <p className="tnum mt-0.5 text-[17px] font-semibold text-ink">
-            {scheme.codes.toLocaleString()} codes · {discountById(scheme.discountId).label}
+            {describeOffer(scheme)}
           </p>
         </div>
         <span

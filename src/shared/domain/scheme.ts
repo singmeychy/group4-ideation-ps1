@@ -1,21 +1,12 @@
 import type { OfferTerms, Proposal, PromoScheme } from "@/types/proposal";
-import type { PastDeal } from "@/data/pastDeals";
 import { audienceSegment, counterAsks, type CounterAsk } from "@/shared/domain/partner";
 import { discountById } from "@/shared/domain/promo";
-import { expectedUseRate, type UseRate } from "@/shared/domain/valuation";
 import { addDays } from "@/shared/format/dates";
-
-/**
- * The offer the AI recommends: a promo scheme sized to the value estimate,
- * plus what Grab asks back. Every field is a starting point the reviewer
- * edits — and the portal never creates the codes themselves.
- */
 
 export interface SchemeRecommendation {
   terms: OfferTerms;
   /** Every ask worth making, so a reviewer can tick some back on. */
   asks: CounterAsk[];
-  useRate: UseRate;
 }
 
 /**
@@ -34,22 +25,7 @@ export function pickDiscount(p: Proposal): string {
 
 /** Expected cost of a scheme: codes × share used × average discount. */
 export function schemeCost(s: PromoScheme): number {
-  return s.codes * s.useRate * discountById(s.discountId).avgValue;
-}
-
-/**
- * Codes needed so that codes × use rate × average discount ≈ value — never
- * more than one per guest, because a code nobody can use is not value.
- */
-export function codesFor(
-  value: number,
-  discountId: string,
-  useRate: number,
-  maxCodes: number
-): number {
-  const raw = value / (Math.max(useRate, 0.05) * discountById(discountId).avgValue);
-  const rounded = Math.max(20, Math.round(raw / 10) * 10);
-  return Math.min(rounded, Math.max(20, maxCodes));
+  return (s.cash ?? 0) + s.codes * s.useRate * (s.avgDiscount ?? discountById(s.discountId).avgValue);
 }
 
 /** Most codes the event can absorb: one per rider allowance per guest. */
@@ -57,45 +33,52 @@ export const maxCodes = (p: Proposal, perUser: number) => p.audienceSize * perUs
 
 export const rideAreaFor = (p: Proposal) => `Rides to or from ${p.location}`;
 
-/** The scheme alone, for when the value or discount changes. */
-export function buildScheme(
-  p: Proposal,
-  value: number,
-  discountId: string,
-  useRate: number,
-  perUser = 1
-): PromoScheme {
-  return {
-    discountId,
-    codes: codesFor(value, discountId, useRate, maxCodes(p, perUser)),
-    // Guests ride the evening before and the morning after, too.
-    validFrom: addDays(p.date, -1),
-    validTo: addDays(p.endDate || p.date, 1),
-    rideArea: rideAreaFor(p),
-    perUser,
-    useRate,
-  };
-}
-
-export function recommendScheme(
-  p: Proposal,
-  value: number,
-  deals: PastDeal[]
-): SchemeRecommendation {
-  const useRate = expectedUseRate(p, deals);
+/** Start with the organizer's request. Staff can add codes explicitly. */
+export function recommendScheme(p: Proposal): SchemeRecommendation {
+  const request = p.keyAsk.split(" — ")[0] ?? "";
+  const cash = Number(request.match(/cash sponsorship:\s*\$([\d,]+)/i)?.[1]?.replaceAll(",", "")) || 0;
+  const codes = /promo codes for guests/i.test(request) ? p.codesNeeded : 0;
+  const type = /free ride/i.test(p.keyAsk)
+    ? "free5"
+    : /30%/.test(p.keyAsk)
+      ? "pct30"
+      : /50%/.test(p.keyAsk)
+        ? "pct50"
+        : /\$1 off/.test(p.keyAsk)
+          ? "flat1"
+          : pickDiscount(p);
   const asks = counterAsks(p);
-  const inKind = /pickup|drop-off/i.test(p.keyAsk)
+  const inKind = /pickup & drop-off point/i.test(request)
     ? ["Branded Grab pickup and drop-off point at the venue"]
     : [];
 
   return {
     terms: {
-      value,
-      scheme: buildScheme(p, value, pickDiscount(p), useRate.rate),
+      value: cash,
+      scheme: {
+        cash,
+        codes,
+        discountId: type,
+        useRate: 0,
+        perUser: 1,
+        validFrom: addDays(p.date, -1),
+        validTo: addDays(p.endDate || p.date, 1),
+        rideArea: rideAreaFor(p),
+      },
       asks: asks.map((a) => a.id),
       inKind,
     },
     asks,
-    useRate,
   };
+}
+
+export function describeOffer(s: PromoScheme) {
+  return (
+    [
+      s.cash ? "$" + s.cash.toLocaleString("en-US") + " cash" : "",
+      s.codes ? s.codes.toLocaleString() + " codes · " + discountById(s.discountId).label : "",
+    ]
+      .filter(Boolean)
+      .join(" + ") || "No amount set"
+  );
 }

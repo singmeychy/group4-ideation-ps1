@@ -1,4 +1,4 @@
-import { isDemoProposal, useProposals } from "@/store/proposalStore";
+import { useProposals } from "@/store/proposalStore";
 import type { Message } from "@/types/message";
 import { formatDates } from "@/shared/format/dates";
 
@@ -98,8 +98,7 @@ export function useOrganizerThreads(): Thread[] {
     (m) => m.proposalId === GENERAL_THREAD && m.from === "organizer"
   );
 
-  // The demo proposals show for every account, so they do not count as applying.
-  const applied = mine.some((t) => !isDemoProposal(t.id));
+  const applied = mine.length > 0;
 
   return !applied || usedGeneral ? [...mine, general] : mine;
 }

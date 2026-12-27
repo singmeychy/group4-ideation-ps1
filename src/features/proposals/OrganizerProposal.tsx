@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useProposals } from "@/store/proposalStore";
+import { isOffline } from "@/shared/api/api";
 import type { Proposal } from "@/types/proposal";
 import { formatDates, formatDay } from "@/shared/format/dates";
 import { organizerProgress, organizerStatus, reachedAt } from "@/shared/domain/status";
@@ -191,15 +192,51 @@ const CHANGE_OPTIONS = [
 ];
 
 function OfferPanel({ proposal: p, onOpenChat }: { proposal: Proposal; onOpenChat: () => void }) {
-  const { dispatch } = useProposals();
+  const { acceptOffer, counterOffer } = useProposals();
   const [proposing, setProposing] = useState(false);
   const [changes, setChanges] = useState<string[]>([]);
   const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const offer = p.offer;
   if (!offer) return null;
 
   const toggle = (c: string) =>
     setChanges((list) => (list.includes(c) ? list.filter((x) => x !== c) : [...list, c]));
+
+  async function handleAccept() {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await acceptOffer(p.id);
+    } catch (err) {
+      setError(
+        isOffline(err) || !(err instanceof Error)
+          ? "Could not reach the server. Try again."
+          : err.message
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCounter() {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await counterOffer(p.id, changes, message.trim());
+    } catch (err) {
+      setError(
+        isOffline(err) || !(err instanceof Error)
+          ? "Could not reach the server. Try again."
+          : err.message
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <Card className="p-4 @md:p-5">
@@ -258,33 +295,45 @@ function OfferPanel({ proposal: p, onOpenChat }: { proposal: Proposal; onOpenCha
               className={cn(inputClass, "mt-1.5 resize-none")}
             />
           </label>
+          {error && (
+            <p role="alert" className="mt-2.5 flex items-center gap-1.5 text-[12px] text-warn">
+              <Icon name="info" size={12} className="shrink-0" />
+              {error}
+            </p>
+          )}
           <div className="mt-3 flex flex-wrap gap-2">
             <Button
               icon="send"
-              disabled={changes.length === 0 && !message.trim()}
-              onClick={() =>
-                dispatch({ type: "counterOffer", id: p.id, changes, message: message.trim() })
-              }
+              disabled={saving || (changes.length === 0 && !message.trim())}
+              onClick={() => void handleCounter()}
             >
-              Send changes
+              {saving ? "Sending…" : "Send changes"}
             </Button>
-            <Button variant="ghost" onClick={() => setProposing(false)}>
+            <Button variant="ghost" disabled={saving} onClick={() => setProposing(false)}>
               Cancel
             </Button>
           </div>
         </div>
       ) : (
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button icon="check" onClick={() => dispatch({ type: "acceptOffer", id: p.id })}>
-            Accept offer
-          </Button>
-          <Button variant="secondary" icon="pen" onClick={() => setProposing(true)}>
-            Propose changes
-          </Button>
-          <Button variant="ghost" icon="chat" onClick={onOpenChat}>
-            Message Grab
-          </Button>
-        </div>
+        <>
+          {error && (
+            <p role="alert" className="mt-3 flex items-center gap-1.5 text-[12px] text-warn">
+              <Icon name="info" size={12} className="shrink-0" />
+              {error}
+            </p>
+          )}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button icon="check" disabled={saving} onClick={() => void handleAccept()}>
+              {saving ? "Accepting…" : "Accept offer"}
+            </Button>
+            <Button variant="secondary" icon="pen" disabled={saving} onClick={() => setProposing(true)}>
+              Propose changes
+            </Button>
+            <Button variant="ghost" icon="chat" onClick={onOpenChat}>
+              Message Grab
+            </Button>
+          </div>
+        </>
       )}
     </Card>
   );
@@ -293,11 +342,30 @@ function OfferPanel({ proposal: p, onOpenChat }: { proposal: Proposal; onOpenCha
 /* ---------------------------------------------------------------- SignPanel */
 
 function SignPanel({ proposal: p }: { proposal: Proposal }) {
-  const { dispatch } = useProposals();
+  const { signAgreement } = useProposals();
   const [name, setName] = useState("");
   const [agree, setAgree] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   if (!p.agreement) return null;
-  const ready = name.trim().length >= 3 && agree;
+  const ready = name.trim().length >= 3 && agree && !saving;
+
+  async function handleSign() {
+    if (!ready) return;
+    setSaving(true);
+    setError("");
+    try {
+      await signAgreement(p.id, name);
+    } catch (err) {
+      setError(
+        isOffline(err) || !(err instanceof Error)
+          ? "Could not reach the server. Try again."
+          : err.message
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <>
@@ -325,13 +393,19 @@ function SignPanel({ proposal: p }: { proposal: Proposal }) {
           />
           I have read this agreement and sign it on behalf of {organizerDisplay(p.contactEmail)}.
         </label>
+        {error && (
+          <p role="alert" className="mt-3 flex items-center gap-1.5 text-[12px] text-warn">
+            <Icon name="info" size={12} className="shrink-0" />
+            {error}
+          </p>
+        )}
         <Button
           className="mt-4"
           icon="pen"
           disabled={!ready}
-          onClick={() => dispatch({ type: "signAgreement", id: p.id, name })}
+          onClick={() => void handleSign()}
         >
-          Sign agreement
+          {saving ? "Signing…" : "Sign agreement"}
         </Button>
       </Card>
     </>

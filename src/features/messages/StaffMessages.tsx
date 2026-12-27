@@ -159,7 +159,7 @@ export default function StaffMessages({ threadId, onSelect }: Props) {
  * rather than on the review screen where there is nothing to send them to.
  */
 function CounterAskBar({ proposal }: { proposal: Proposal }) {
-  const { dispatch, sendMessage } = useProposals();
+  const { startReview, sendMessage } = useProposals();
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const asks = counterAsks(proposal);
@@ -173,7 +173,7 @@ function CounterAskBar({ proposal }: { proposal: Proposal }) {
     setFailed(false);
     try {
       await sendMessage(proposal.id, "staff", text);
-      dispatch({ type: "startReview", id: proposal.id });
+      await startReview(proposal.id).catch(() => undefined);
     } catch {
       setFailed(true);
     } finally {

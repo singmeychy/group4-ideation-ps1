@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useProposals } from "@/store/proposalStore";
 import type { Proposal } from "@/types/proposal";
-import { draftAgreement } from "@/features/agreements/agreement";
+import { isOffline } from "@/shared/api/api";
 import { reachedAt, staffStatus } from "@/shared/domain/status";
 import Icon from "@/shared/ui/Icon";
 import { Badge, Button, Card, EmptyState, SectionTitle } from "@/shared/ui/ui";
@@ -110,21 +110,49 @@ function ApprovalCard({
   onOpenAgreement: () => void;
   onDone: (approved: boolean) => void;
 }) {
-  const { dispatch } = useProposals();
+  const { approveOffer, sendBackOffer } = useProposals();
   const [open, setOpen] = useState(false);
   const [sendingBack, setSendingBack] = useState(false);
   const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const offer = p.offer;
   if (!offer) return null;
 
-  function approve() {
-    dispatch({ type: "approve", id: p.id, agreement: draftAgreement(p, offer!) });
-    onDone(true);
+  async function approve() {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await approveOffer(p.id);
+      onDone(true);
+    } catch (err) {
+      setError(
+        isOffline(err) || !(err instanceof Error)
+          ? "Could not reach the server. Try again."
+          : err.message
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function sendBack() {
-    dispatch({ type: "sendBack", id: p.id, note: note.trim() });
-    onDone(false);
+  async function sendBack() {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await sendBackOffer(p.id, note.trim());
+      onDone(false);
+    } catch (err) {
+      setError(
+        isOffline(err) || !(err instanceof Error)
+          ? "Could not reach the server. Try again."
+          : err.message
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -133,15 +161,28 @@ function ApprovalCard({
         <EventToggle name={p.eventName} open={open} onToggle={() => setOpen((v) => !v)} />
         {!sendingBack && (
           <div className="flex shrink-0 gap-2">
-            <Button size="sm" icon="check" onClick={approve}>
-              Approve
+            <Button size="sm" icon="check" disabled={saving} onClick={() => void approve()}>
+              {saving ? "Approving…" : "Approve"}
             </Button>
-            <Button size="sm" variant="secondary" icon="arrow-left" onClick={() => setSendingBack(true)}>
+            <Button
+              size="sm"
+              variant="secondary"
+              icon="arrow-left"
+              disabled={saving}
+              onClick={() => setSendingBack(true)}
+            >
               Send back
             </Button>
           </div>
         )}
       </div>
+
+      {error && (
+        <p role="alert" className="mt-2.5 flex items-center gap-1.5 text-[12px] text-warn">
+          <Icon name="info" size={12} className="shrink-0" />
+          {error}
+        </p>
+      )}
 
       {open && (
         <OpenLinks
@@ -165,10 +206,10 @@ function ApprovalCard({
             />
           </label>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button size="sm" icon="arrow-left" onClick={sendBack}>
-              Send back to review
+            <Button size="sm" icon="arrow-left" disabled={saving} onClick={() => void sendBack()}>
+              {saving ? "Sending back…" : "Send back to review"}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setSendingBack(false)}>
+            <Button size="sm" variant="ghost" disabled={saving} onClick={() => setSendingBack(false)}>
               Cancel
             </Button>
           </div>

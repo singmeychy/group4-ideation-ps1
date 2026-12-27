@@ -13,39 +13,16 @@ import type { Message, Sender } from "@/types/message";
 import { DEFAULT_SCORING, type ScoringConfig } from "@/shared/domain/scoring";
 import type { PastDeal } from "@/data/pastDeals";
 import { audienceSegment } from "@/shared/domain/partner";
-import { mockProposals } from "@/data/mockProposal";
 
-const now = Date.now();
 /** Opens every organizer's general thread, whatever was said in it since. */
 const GREETING_ID = "m0";
-export const mockMessages: Message[] = [
-  {
-    id: GREETING_ID,
-    proposalId: "general",
-    from: "staff",
-    text: "Questions about partnering with Grab for your event? Ask here and the partnership team will reply.",
-    time: now - 1000 * 60 * 60 * 24,
-  },
-  {
-    id: "m1",
-    proposalId: "p1",
-    from: "staff",
-    text: "Thanks for your proposal. Could you share the expected attendee count per day?",
-    time: now - 1000 * 60 * 60 * 3,
-  },
-  {
-    id: "m2",
-    proposalId: "p1",
-    from: "organizer",
-    text: "About 1,200 across two days, mostly final-year students.",
-    time: now - 1000 * 60 * 60 * 2,
-  },
-];
-
-const demoIds = new Set(mockProposals.map((p) => p.id));
-
-/** Seeded in this app rather than stored by the API, so it has no real thread. */
-export const isDemoProposal = (id: string) => demoIds.has(id);
+export const GREETING_MESSAGE: Message = {
+  id: GREETING_ID,
+  proposalId: "general",
+  from: "staff",
+  text: "Questions about partnering with Grab for your event? Ask here and the partnership team will reply.",
+  time: Date.now(),
+};
 
 interface State {
   proposals: Proposal[];
@@ -66,6 +43,7 @@ type Action =
   /** What the API holds, merged into what this tab already shows. */
   | { type: "receiveMessages"; messages: Message[] }
   | { type: "receiveProposals"; proposals: Proposal[] }
+  | { type: "receivePastDeals"; pastDeals: PastDeal[] }
   | { type: "signedOut" }
   | { type: "markDeckRead"; id: string }
   | { type: "setScoring"; scoring: ScoringConfig }
@@ -300,38 +278,39 @@ export function reducer(state: State, action: Action): State {
     }
 
     case "receiveProposals": {
-      // Offers, approvals and signing still happen in this tab only, so a
-      // proposal already here keeps its state; only whose it is can change.
       const incoming = new Map(action.proposals.map((p) => [p.id, p]));
       const known = new Set(state.proposals.map((p) => p.id));
       const fresh = action.proposals
         .filter((p) => !known.has(p.id))
         .sort((a, b) => b.submittedAt - a.submittedAt);
-      const changed = state.proposals.some(
-        (p) => incoming.has(p.id) && incoming.get(p.id)!.isMine !== p.isMine
-      );
-      if (fresh.length === 0 && !changed) return state;
+      const updated = state.proposals.map((p) => {
+        const next = incoming.get(p.id);
+        if (!next) return p;
+        // Keep local-only attachment preview on an agreement and local results
+        // until the backend has endpoints for them.
+        const agreement =
+          next.agreement && !next.agreement.file && p.agreement?.file
+            ? { ...next.agreement, file: p.agreement.file }
+            : next.agreement;
+        const results = next.results ?? p.results;
+        return { ...next, agreement, results };
+      });
       return {
         ...state,
-        proposals: [
-          ...fresh,
-          ...state.proposals.map((p) =>
-            incoming.has(p.id) ? { ...p, isMine: incoming.get(p.id)!.isMine } : p
-          ),
-        ],
+        proposals: [...fresh, ...updated],
       };
     }
 
+    case "receivePastDeals":
+      return { ...state, pastDeals: action.pastDeals };
+
     case "signedOut":
-      // The next account in this tab must not inherit this one's threads.
+      // The next account in this tab must not inherit this one's data.
       return {
         ...state,
-        proposals: state.proposals.map((p) =>
-          isDemoProposal(p.id) ? p : { ...p, isMine: false }
-        ),
-        messages: state.messages.filter(
-          (m) => m.id === GREETING_ID || !m.proposalId.startsWith("general")
-        ),
+        proposals: [],
+        messages: [GREETING_MESSAGE],
+        pastDeals: [],
       };
 
     default:
@@ -342,6 +321,20 @@ export function reducer(state: State, action: Action): State {
 interface ProposalContextValue extends State {
   /** Resolves once the message is saved; rejects with why it was not. */
   sendMessage: (threadId: string, from: Sender, text: string) => Promise<void>;
+  startReview: (id: string) => Promise<void>;
+  markDeckRead: (id: string) => Promise<void>;
+  setScores: (id: string, scores: Scores) => Promise<void>;
+  declineProposal: (id: string) => Promise<void>;
+  sendOffer: (id: string, terms: OfferTerms, message: string) => Promise<void>;
+  acceptOffer: (id: string) => Promise<void>;
+  counterOffer: (id: string, changes: string[], message: string) => Promise<void>;
+  approveOffer: (id: string) => Promise<void>;
+  sendBackOffer: (id: string, note: string) => Promise<void>;
+  markAgreementReviewed: (id: string) => Promise<void>;
+  sendAgreement: (id: string) => Promise<void>;
+  signAgreement: (id: string, name: string) => Promise<void>;
+  saveResults: (id: string, results: Omit<Results, "enteredAt">) => Promise<void>;
+  updateScoring: (scoring: ScoringConfig) => Promise<void>;
   /** The last sync failed, so threads may be behind. */
   syncFailed: boolean;
   dispatch: Dispatch<Action>;

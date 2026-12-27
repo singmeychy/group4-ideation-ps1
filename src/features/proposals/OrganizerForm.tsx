@@ -1,13 +1,19 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useProposals } from "@/store/proposalStore";
 import { SPONSOR_TIERS, type PartnerKind, type SponsorTier } from "@/types/proposal";
-import { submitProposal, type NewProposal } from "@/features/proposals/proposalsApi";
-import { isOffline } from "@/shared/api/api";
+import {
+  readDeck,
+  submitProposal,
+  uploadDeck,
+  type NewProposal,
+  type ProposalRead,
+} from "@/features/proposals/proposalsApi";
+import { ApiError, isOffline } from "@/shared/api/api";
 import { BOOTH_SPOTS, PARTNER_KINDS, VISIBILITY_LABELS, suggestedCodes } from "@/shared/domain/partner";
 import Icon, { type IconName } from "@/shared/ui/Icon";
 import { Button } from "@/shared/ui/ui";
 import { cn } from "@/shared/ui/cn";
-import { eventDays, formatDates, isoFromToday } from "@/shared/format/dates";
+import { eventDays, formatDates } from "@/shared/format/dates";
 
 interface Props {
   /** The signed-in organizer's address — where Grab replies. */
@@ -96,27 +102,39 @@ const formatBytes = (bytes: number) =>
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
-/**
- * What "reading" the PDF finds. A stand-in for document extraction: the
- * same sample every time, with two answers deliberately missing so the
- * "Check these details" step has something to point at.
- */
-const SAMPLE = {
-  kind: "career-fair" as PartnerKind,
-  eventName: "Spring Career Fair",
-  date: isoFromToday(40),
-  endDate: isoFromToday(41),
-  sizeId: "", // not stated in the deck
-  location: "Phnom Penh, Royal University Hall",
-  audienceType: "University students, Young professionals",
-  askIds: ["prizes", "pickup"],
-  note: "• Codes for guests travelling to the fair\n• A pickup point at the main gate",
-  visibility: ["booth", "logo", "banner", "announcement"],
-  boothSpot: "", // the deck offers a booth but not where
-  offerNote: "First call on our autumn fair",
-};
-
 type FieldKey = "kind" | "eventName" | "date" | "sizeId" | "location" | "visibility" | "boothSpot";
+
+const ALL_FIELDS: FieldKey[] = ["kind", "eventName", "date", "sizeId", "location", "visibility", "boothSpot"];
+
+/** The guest band a stated headcount falls in. */
+function sizeIdFor(guests: number | null): string {
+  if (guests === null || guests <= 0) return "";
+  if (guests < 100) return "s";
+  if (guests <= 300) return "m";
+  if (guests <= 1000) return "l";
+  return "xl";
+}
+
+/** The key asks the AI's wording points at. Unsure means unticked, not guessed. */
+function askIdsFor(read: ProposalRead): string[] {
+  const ask = (read.keyAsk ?? "").toLowerCase();
+  const ids: string[] = [];
+  if (read.codesNeeded || /code|promo|voucher|discount|ride/.test(ask)) ids.push("prizes");
+  if (/pick[\s-]?up|drop[\s-]?off|shuttle/.test(ask)) ids.push("pickup");
+  if (read.cashNeeded || /cash|fund|money|sponsorship fee/.test(ask)) ids.push("cash");
+  return ids;
+}
+
+/** The deck's own words for the booth spot, matched to the form's choices. */
+function boothSpotFor(text: string | null): string {
+  const spot = (text ?? "").toLowerCase();
+  if (!spot) return "";
+  if (/entrance|gate|door|lobby/.test(spot)) return "Entrance";
+  if (/stage/.test(spot)) return "Stage area";
+  if (/food|dining|canteen/.test(spot)) return "Food area";
+  if (/hall/.test(spot)) return "Main hall";
+  return "";
+}
 
 interface Fact {
   /** Stable id — also the row's DOM id, so a gap chip can scroll to it. */
@@ -247,45 +265,103 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
   const [extracted, setExtracted] = useState<
     { filled: number; missing: FieldKey[]; found: string[] } | null
   >(null);
+  /** The stored upload the AI read; submitting claims it instead of uploading again. */
+  const [uploadId, setUploadId] = useState<string | null>(null);
+  /** Why the PDF was refused (not a PDF, not a proposal…), shown on the upload step. */
+  const [readError, setReadError] = useState("");
+  /** The AI could not read it (busy, switched off): the organizer fills in by hand. */
+  const [aiNotice, setAiNotice] = useState("");
 
   const wantsBooth = visibility.includes("booth");
 
-  // "Reading" the PDF: a short pause, then the answers it found.
-  useEffect(() => {
-    if (!reading) return;
-    const timer = setTimeout(() => {
-      setKind(SAMPLE.kind);
-      setEventName(SAMPLE.eventName);
-      setDate(SAMPLE.date);
-      setEndDate(SAMPLE.endDate);
-      setSizeId(SAMPLE.sizeId);
-      setLocation(SAMPLE.location);
-      setAudienceType(SAMPLE.audienceType);
-      setAskIds(SAMPLE.askIds);
-      setNote(SAMPLE.note);
-      setVisibility(SAMPLE.visibility);
-      setBoothSpot(SAMPLE.boothSpot);
-      setOfferNote(SAMPLE.offerNote);
-      setExtracted({
-        filled: 9,
-        missing: ["sizeId", "boothSpot"],
-        found: [
-          "kind",
-          "eventName",
-          "date",
-          "location",
-          "audienceType",
-          "askIds",
-          "note",
-          "visibility",
-          "offerNote",
-        ],
-      });
+  /** Puts what the AI read into the form. Nulls stay blank and are flagged. */
+  function applyRead(read: ProposalRead) {
+    const next = {
+      kind: read.partnerKind ?? ("" as const),
+      eventName: read.eventName?.trim() ?? "",
+      date: read.date ?? "",
+      endDate: read.endDate && read.endDate !== read.date ? read.endDate : "",
+      sizeId: sizeIdFor(read.audienceSize),
+      location: read.location?.trim() ?? "",
+      audienceType: read.audienceType?.trim() ?? "",
+      askIds: askIdsFor(read),
+      note: read.keyAsk?.trim() ?? "",
+      visibility: read.visibility.filter((v) => v in VISIBILITY_LABELS),
+      boothSpot: boothSpotFor(read.boothSpot),
+      offerNote: read.inReturn?.trim() ?? "",
+    };
+    setKind(next.kind);
+    setEventName(next.eventName);
+    setDate(next.date);
+    setEndDate(next.endDate);
+    setSizeId(next.sizeId);
+    setLocation(next.location);
+    setAudienceType(next.audienceType);
+    setAskIds(next.askIds);
+    setNote(next.note);
+    setVisibility(next.visibility);
+    setBoothSpot(next.boothSpot);
+    setOfferNote(next.offerNote);
+    if (read.sponsorTier) setTier(read.sponsorTier);
+    if (!email && read.contactEmail) setEmail(read.contactEmail);
+
+    const found = (Object.keys(next) as (keyof typeof next)[]).filter((key) => {
+      const value = next[key];
+      return Array.isArray(value) ? value.length > 0 : value !== "";
+    });
+    const filledKeys = new Set<string>(found);
+    const missingKeys = ALL_FIELDS.filter((key) =>
+      key === "boothSpot" ? next.visibility.includes("booth") && !next.boothSpot : !filledKeys.has(key)
+    );
+    setExtracted({ filled: found.length, missing: missingKeys, found });
+  }
+
+  /**
+   * Uploads the deck and has the AI read it. One pick is one paid read, so
+   * the drop zone is replaced by the reading state until it answers.
+   */
+  async function readPdf(f: File) {
+    setReading(true);
+    setReadError("");
+    setAiNotice("");
+    let stored: string;
+    try {
+      stored = (await uploadDeck(f)).id;
+      setUploadId(stored);
+    } catch (err) {
+      setFile(null);
+      setReadError(
+        isOffline(err) || !(err instanceof Error)
+          ? "Could not reach the server. Check your connection and try again."
+          : err.message
+      );
       setReading(false);
+      return;
+    }
+
+    try {
+      applyRead(await readDeck(stored));
       setStep(2);
-    }, 1500);
-    return () => clearTimeout(timer);
-  }, [reading]);
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 400 || err.status === 422)) {
+        // Not a proposal, locked, damaged, too long: choose another file.
+        setFile(null);
+        setUploadId(null);
+        setReadError(err.message);
+      } else {
+        // The AI is busy or down. The deck is stored, so they can carry on by hand.
+        setAiNotice(
+          isOffline(err) || !(err instanceof Error)
+            ? "We could not reach the AI reader, so please fill in the details yourself."
+            : `${err.message} You can fill in the details yourself instead.`
+        );
+        setExtracted({ filled: 0, missing: ALL_FIELDS, found: [] });
+        setStep(2);
+      }
+    } finally {
+      setReading(false);
+    }
+  }
 
   const draftInput: DraftInput = {
     kind,
@@ -323,11 +399,19 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
   }
 
   function pickFile(f: File | null) {
-    if (!f) return;
-    if (f.type && f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) return;
+    if (!f || reading) return;
+    if (f.type && f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) {
+      setReadError("The proposal has to be a PDF.");
+      return;
+    }
     setFile(f);
-    // A second upload swaps the document but keeps answers already checked.
-    if (!extracted) setReading(true);
+    // A second upload swaps the document but keeps answers already checked;
+    // the new file is uploaded when they submit.
+    if (extracted) {
+      setUploadId(null);
+      return;
+    }
+    void readPdf(f);
   }
 
   const values: Record<FieldKey, boolean> = {
@@ -656,7 +740,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
     setSubmitting(true);
     setSubmitError("");
     try {
-      const saved = await submitProposal(input, file);
+      const saved = await submitProposal(input, file, uploadId ?? undefined);
       dispatch({ type: "receiveProposals", proposals: [saved] });
       onSubmitted();
     } catch (err) {
@@ -798,7 +882,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
                   <p className="mt-1 text-[12px] leading-relaxed text-ink-3">
                     {file
                       ? `${formatBytes(file.size)} · Ready — your reviewed answers stay intact if you swap files`
-                      : "or click to browse from your computer (PDF up to 10 MB)"}
+                      : "or click to browse from your computer (PDF up to 25 MB, 40 pages)"}
                   </p>
                 </div>
                 <span
@@ -823,6 +907,15 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
                 />
               </label>
             )}
+            {readError && (
+              <p
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-warn-line bg-warn-soft/60 p-3 text-[13px] text-ink-2"
+              >
+                <Icon name="info" size={15} className="mt-0.5 shrink-0 text-warn" />
+                {readError}
+              </p>
+            )}
           </div>
         </StepCard>
       )}
@@ -838,7 +931,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[14px] font-medium text-ink">{file?.name}</p>
                 <p className="text-[12px] text-ink-3">
-                  {extracted ? `${extracted.filled} fields extracted by EventDesk AI` : "Attached"}
+                  {extracted?.filled ? `${extracted.filled} fields extracted by EventDesk AI` : "Attached"}
                 </p>
               </div>
               <Button variant="secondary" icon="refresh" onClick={() => setStep(1)}>
@@ -846,6 +939,16 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
               </Button>
             </div>
           </div>
+
+          {aiNotice && (
+            <p
+              role="status"
+              className="animate-rise flex items-start gap-2 rounded-card border border-info-line bg-info-soft p-3.5 text-[13px] text-ink-2"
+            >
+              <Icon name="info" size={15} className="mt-0.5 shrink-0 text-info" />
+              {aiNotice}
+            </p>
+          )}
 
           {/* The only thing between them and sending: what AI could not find. */}
           {gaps.length > 0 && (
@@ -929,7 +1032,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
           ) : (
             <p className="hidden items-center gap-1.5 text-[12px] text-ink-3 sm:flex">
               <Icon name="file" size={14} className="text-ink-4" />
-              Format: PDF up to 10 MB · Takes ~2 minutes
+              Format: PDF up to 25 MB · Usually takes seconds, up to 2 minutes
             </p>
           )}
         </div>

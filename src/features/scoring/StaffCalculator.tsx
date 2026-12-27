@@ -1,5 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useProposals } from "@/store/proposalStore";
+import { fetchEstimateApi, type Forecast } from "@/features/proposals/proposalsApi";
+import { isOffline } from "@/shared/api/api";
 import type { OfferTerms, Proposal, ProposalStatus } from "@/types/proposal";
 import { meritValue } from "@/shared/domain/valuation";
 import { recommendScheme, schemeCost } from "@/shared/domain/scheme";
@@ -328,6 +330,15 @@ function Calculator({
   return (
     <div className="grid gap-4">
       <div className="min-w-0 space-y-4">
+        <ForecastCard
+          proposalId={proposal.id}
+          codeType={terms.scheme.discountId}
+          codes={terms.scheme.codes}
+          reviewing={reviewing}
+          onUseSuggested={(suggested) =>
+            setTerms({ ...terms, scheme: { ...terms.scheme, codes: suggested } })
+          }
+        />
         <ValueEstimateCard estimate={estimate} />
       </div>
       <div className="min-w-0 space-y-2">
@@ -349,5 +360,178 @@ function Calculator({
         />
       </div>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------ ForecastCard */
+
+/**
+ * Live cost forecast from the EventDesk AI service (`GET /proposals/:id/estimate`).
+ * Updates whenever staff change the discount type or number of codes.
+ */
+function ForecastCard({
+  proposalId,
+  codeType,
+  codes,
+  reviewing,
+  onUseSuggested,
+}: {
+  proposalId: string;
+  codeType: string;
+  codes: number;
+  reviewing: boolean;
+  onUseSuggested: (codes: number) => void;
+}) {
+  const requestKey = `${proposalId}:${codeType}:${codes}`;
+  const [state, setState] = useState<{
+    key: string;
+    forecast?: Forecast;
+    error?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    const timer = setTimeout(() => {
+      void fetchEstimateApi(proposalId, { codeType, codes: codes > 0 ? codes : undefined })
+        .then((forecast) => {
+          if (live) setState({ key: requestKey, forecast });
+        })
+        .catch((err) => {
+          if (!live) return;
+          setState({
+            key: requestKey,
+            error:
+              isOffline(err) || !(err instanceof Error)
+                ? "The forecast service is not available right now."
+                : err.message,
+          });
+        });
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [proposalId, codeType, codes, requestKey]);
+
+  const loading = state?.key !== requestKey;
+  const forecast = state?.forecast;
+  const error = state?.key === requestKey ? state.error : undefined;
+
+  return (
+    <Card className="p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Icon name="chart" size={15} className="shrink-0 text-brand" />
+        <h4 className="text-[13px] font-medium text-ink">Cost forecast</h4>
+        <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-medium text-brand-dark">
+          EventDesk AI
+        </span>
+        {loading && (
+          <span className="ml-auto text-[11px] text-ink-4">Updating…</span>
+        )}
+        {!loading && forecast?.status === "ok" && forecast.low_confidence && (
+          <span className="ml-auto">
+            <Badge tone="warn">Low confidence</Badge>
+          </span>
+        )}
+      </div>
+
+      {error ? (
+        <p className="mt-2.5 flex items-start gap-1.5 text-[12px] text-ink-3">
+          <Icon name="info" size={14} className="mt-px shrink-0 text-ink-4" />
+          {error}
+        </p>
+      ) : !forecast ? (
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-14 animate-pulse rounded-xl bg-canvas" />
+          ))}
+        </div>
+      ) : forecast.status === "missing_fields" ? (
+        <p className="mt-2.5 text-[12px] text-warn">
+          {forecast.message}
+          {forecast.missing.length > 0 ? ` Missing: ${forecast.missing.join(", ")}.` : ""}
+        </p>
+      ) : forecast.status === "not_enough_data" ? (
+        <p className="mt-2.5 flex items-start gap-1.5 text-[12px] text-ink-3">
+          <Icon name="info" size={14} className="mt-px shrink-0 text-ink-4" />
+          {forecast.message}
+        </p>
+      ) : (
+        <div className="mt-3 space-y-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="rounded-xl bg-canvas p-3">
+              <p className="text-[11px] text-ink-3">Expected cost</p>
+              <p className="tnum mt-0.5 text-lg font-semibold text-ink">
+                {usd(Math.round(forecast.expected_cost))}
+              </p>
+              <p className="tnum text-[11px] text-ink-4">
+                {usd(Math.round(forecast.expected_cost_low))} –{" "}
+                {usd(Math.round(forecast.expected_cost_high))}
+              </p>
+            </div>
+            <div className="rounded-xl bg-canvas p-3">
+              <p className="text-[11px] text-ink-3">Expected use</p>
+              <p className="tnum mt-0.5 text-lg font-semibold text-ink">
+                {Math.round(forecast.use_rate * 100)}%
+              </p>
+              <p className="tnum text-[11px] text-ink-4">
+                ~${forecast.avg_discount.toFixed(2)} / used code
+              </p>
+            </div>
+            <div className="col-span-2 rounded-xl bg-canvas p-3 sm:col-span-1">
+              <p className="text-[11px] text-ink-3">Suggested codes</p>
+              <div className="mt-0.5 flex items-baseline gap-2">
+                <p className="tnum text-lg font-semibold text-ink">
+                  {forecast.suggested_codes.toLocaleString()}
+                </p>
+                {reviewing && codes !== forecast.suggested_codes && (
+                  <button
+                    type="button"
+                    onClick={() => onUseSuggested(forecast.suggested_codes)}
+                    className="text-[11px] font-medium text-brand-dark hover:underline"
+                  >
+                    Use
+                  </button>
+                )}
+              </div>
+              <p className="tnum text-[11px] text-ink-4">
+                Budget {usd(Math.round(forecast.budget))}
+              </p>
+            </div>
+          </div>
+
+          {forecast.explanation && (
+            <p className="text-[12px] leading-relaxed text-ink-2">{forecast.explanation}</p>
+          )}
+
+          {forecast.closest_events.length > 0 && (
+            <div className="space-y-1.5 border-t border-line pt-2.5">
+              <p className="text-[11px] font-medium text-ink-4">
+                Closest past events ({forecast.closest_events.length})
+              </p>
+              <div className="divide-y divide-line rounded-xl border border-line bg-canvas/50">
+                {forecast.closest_events.map((ev) => (
+                  <div
+                    key={ev.event_id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[12px]"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-ink">{ev.event_name}</p>
+                      <p className="text-[11px] text-ink-4">
+                        {ev.guests.toLocaleString()} guests · {ev.codes_claimed}/{ev.codes_issued}{" "}
+                        codes used ({Math.round(ev.use_rate * 100)}%)
+                      </p>
+                    </div>
+                    <span className="tnum shrink-0 font-medium text-ink-2">
+                      {usd(Math.round(ev.total_discount_cost))}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
   );
 }

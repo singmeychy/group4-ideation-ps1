@@ -185,7 +185,7 @@ export function Notifications({
       icon: "shield",
       label: "Waiting on approval",
       detail: "An offer needs a second pair of eyes",
-      count: n((p) => p.status === "pending_approval"),
+      count: n((p) => p.status === "pending_approval" || p.status === "offer_accepted"),
       section: "approvals",
     },
     {

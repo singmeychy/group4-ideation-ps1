@@ -225,6 +225,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
   const [location, setLocation] = useState("");
   const [audienceType, setAudienceType] = useState("");
   const [askIds, setAskIds] = useState<string[]>([]);
+  const [pdfAsk, setPdfAsk] = useState("");
   const [note, setNote] = useState("");
   const [tier, setTier] = useState<SponsorTier | undefined>();
   const [offerNote, setOfferNote] = useState("");
@@ -289,6 +290,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
     setLocation(next.location);
     setAudienceType(next.audienceType);
     setAskIds(next.askIds);
+    setPdfAsk(next.note);
     setNote(next.note);
     setVisibility(next.visibility);
     setBoothSpot(next.boothSpot);
@@ -429,7 +431,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
     values.date &&
     values.sizeId &&
     values.location &&
-    (askIds.length > 0 || note.trim().length >= 2) &&
+    askIds.length > 0 && (!askIds.includes("other") || note.trim().length >= 2) &&
     values.visibility &&
     values.boothSpot &&
     /\S+@\S+\.\S+/.test(email);
@@ -556,7 +558,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
       facts: [
         {
           key: "tier",
-          label: "Sponsor tier",
+          label: "Sponsor package",
           value: SPONSOR_TIERS.find((o) => o.id === tier)?.label ?? "",
           optional: true,
           control: (
@@ -589,7 +591,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
         },
         {
           key: "askIds",
-          optional:note.trim().length>=2,
+          optional:false,
           label: "Key ask",
           value: labelsOf(askOptions, askIds).join(", "),
           ai: aiFilled("askIds"),
@@ -597,11 +599,13 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
             <fieldset className="space-y-3">
               <legend className="text-xs font-medium text-ink-2">Key ask · Select all that apply</legend>
               {extracted && <p className="text-xs text-ink-3">Review the selections from your proposal. Untick any alternatives you don’t want to request.</p>}
+              {pdfAsk && note !== pdfAsk && <p className="text-xs text-ink-3">Original PDF request (for reference only) · {pdfAsk}</p>}
               {askOptions.map(o=><div key={o.id} className="grid items-center gap-2 sm:grid-cols-2">
                 <label className="flex min-h-10 items-center gap-2 text-sm">
                   <input type="checkbox" className="size-4 accent-brand" checked={askIds.includes(o.id)}
                     onChange={()=>{
                       if(o.id==="cash" && !wantsCash && tier==="in_kind") setTier(undefined);
+                      if (askIds.includes(o.id) && note === pdfAsk) setNote("");
                       setAskIds(toggle(askIds,o.id));
                     }}/>{o.label}
                 </label>
@@ -609,13 +613,14 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
                 {o.id==="prizes" && wantsCodes && <Field label="Number of promo codes" value={codes} placeholder="If known" onChange={v=>{const n=v.replace(/[, ]/g,"");if(/^\d*$/.test(n))setCodes(n)}}/>}
               </div>)}
               {((wantsCash && Number(cash)>1000000)||(wantsCodes && Number(codes)>100000)) && <p role="alert">Maximum $1,000,000 cash and 100,000 codes.</p>}
+              {askIds.includes("other") && note.trim().length < 2 && <p className="text-sm text-ink-2">Describe the other support you need in Details.</p>}
               {keyAsk.length>400 && <p role="alert">Shorten the details by {keyAsk.length-400} characters.</p>}
             </fieldset>
           ),
         },
         {
           key: "note",
-          optional:true,
+          optional: !askIds.includes("other"),
           label: "Details",
           value: note.trim(),
           ai: aiFilled("note"),

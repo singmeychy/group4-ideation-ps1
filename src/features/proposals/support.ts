@@ -2,9 +2,8 @@ import type { ProposalRead } from "./proposalsApi";
 
 export const askOptions = [
   { id: "cash", label: "Cash sponsorship" },
-  { id: "in_kind", label: "In-kind support" },
   { id: "prizes", label: "Promo codes for guests" },
-  { id: "pickup", label: "Pickup & drop-off point" },
+  { id: "other", label: "Something else" },
 ];
 
 /** Older API deployments return only free text and the two quantities. */
@@ -21,7 +20,7 @@ export function askIdsFor(
       /\b(cash|funding|financial support|financial sponsorship|money|sponsorship fee)\b/i.test(text))
   )
     ids.push("cash");
-  if (types?.includes("in_kind") || (!types && /\bin[\s-]?kind\b/i.test(text))) ids.push("in_kind");
+  const inKind = types?.includes("in_kind") ?? /\bin[\s-]?kind\b/i.test(text);
   if (
     types?.includes("promo_codes") ||
     (read.codesNeeded ?? 0) > 0 ||
@@ -29,7 +28,9 @@ export function askIdsFor(
   )
     ids.push("prizes");
   if (types?.includes("pickup") || (!types && /pick[\s-]?up|drop[\s-]?off|shuttle/i.test(text)))
-    ids.push("pickup");
+    ids.push("other");
+  else if ((inKind && !ids.includes("prizes")) || (!types && !ids.length && text.trim()))
+    ids.push("other");
   return ids;
 }
 

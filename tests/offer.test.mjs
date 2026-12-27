@@ -21,7 +21,7 @@ test("requests survive the handoff to the staff offer and organizer summary", as
     };
     const termsFor = (ids) =>
       recommendScheme({ ...event, ...supportRequest(ids, "3000", "200", "") }).terms;
-    const cash = termsFor(["cash", "in_kind"]);
+    const cash = termsFor(["cash", "other"]);
     assert.equal(cash.scheme.cash, 3000);
     assert.equal(cash.scheme.codes, 0);
     assert.equal(schemeCost(cash.scheme), 3000);
@@ -30,7 +30,7 @@ test("requests survive the handoff to the staff offer and organizer summary", as
     assert.equal(mixed.scheme.codes, 200);
     assert.equal(schemeCost({ ...mixed.scheme, useRate: 0.5, avgDiscount: 1.25 }), 3125);
     assert.equal(termsFor(["prizes"]).scheme.cash, 0);
-    assert.equal(termsFor(["in_kind"]).scheme.codes, 0);
+    assert.equal(termsFor(["other"]).scheme.codes, 0);
   } finally {
     await server.close();
   }

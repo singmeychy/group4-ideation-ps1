@@ -77,6 +77,8 @@ export interface Attachment {
  * agreement; it never creates codes — Grab does that in its own systems.
  */
 export interface PromoScheme {
+  cash?: number;
+  avgDiscount?: number;
   /** One of DISCOUNTS in lib/promo.ts. */
   discountId: string;
   codes: number;

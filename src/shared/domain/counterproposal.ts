@@ -34,10 +34,13 @@ export function grabProvides(terms: OfferTerms): string[] {
   const s = terms.scheme;
   const d = discountById(s.discountId);
   return [
+    ...(s.cash ? ["$"+s.cash.toLocaleString("en-US")+" cash sponsorship"] : []),
+    ...(s.codes ? [
     `${s.codes.toLocaleString()} ride codes — ${d.label}, ${
       s.perUser === 1 ? "one per guest" : `up to ${s.perUser} per guest`
     }`,
     `Valid ${formatDates(s.validFrom, s.validTo)}, ${lowerFirst(s.rideArea)}`,
+    ] : []),
     ...terms.inKind.filter(Boolean),
   ];
 }

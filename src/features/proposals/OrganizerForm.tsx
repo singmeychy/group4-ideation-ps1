@@ -1,3 +1,4 @@
+import { askOptions, askIdsFor, supportRequest } from "./support";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useProposals } from "@/store/proposalStore";
 import { SPONSOR_TIERS, type PartnerKind, type SponsorTier } from "@/types/proposal";
@@ -9,7 +10,7 @@ import {
   type ProposalRead,
 } from "@/features/proposals/proposalsApi";
 import { ApiError, isOffline } from "@/shared/api/api";
-import { BOOTH_SPOTS, PARTNER_KINDS, VISIBILITY_LABELS, suggestedCodes } from "@/shared/domain/partner";
+import { BOOTH_SPOTS, PARTNER_KINDS, VISIBILITY_LABELS } from "@/shared/domain/partner";
 import Icon, { type IconName } from "@/shared/ui/Icon";
 import { Button } from "@/shared/ui/ui";
 import { cn } from "@/shared/ui/cn";
@@ -42,12 +43,6 @@ const sizeOptions: { id: string; label: string; value: number }[] = [
   { id: "m", label: "100 – 300", value: 200 },
   { id: "l", label: "300 – 1,000", value: 600 },
   { id: "xl", label: "1,000+", value: 1500 },
-];
-
-const askOptions: Option[] = [
-  { id: "prizes", label: "Promo codes for guests" },
-  { id: "pickup", label: "Pickup & drop-off point" },
-  { id: "cash", label: "Cash sponsorship" },
 ];
 
 const visibilityOptions: Option[] = Object.entries(VISIBILITY_LABELS).map(([id, label]) => ({
@@ -115,17 +110,6 @@ function sizeIdFor(guests: number | null): string {
   return "xl";
 }
 
-/** The key asks the AI's wording points at. Unsure means unticked, not guessed. */
-function askIdsFor(read: ProposalRead): string[] {
-  const ask = (read.keyAsk ?? "").toLowerCase();
-  const ids: string[] = [];
-  if (read.codesNeeded || /code|promo|voucher|discount|ride/.test(ask)) ids.push("prizes");
-  if (/pick[\s-]?up|drop[\s-]?off|shuttle/.test(ask)) ids.push("pickup");
-  if (read.cashNeeded || /cash|fund|money|sponsorship fee/.test(ask)) ids.push("cash");
-  return ids;
-}
-
-/** The deck's own words for the booth spot, matched to the form's choices. */
 function boothSpotFor(text: string | null): string {
   const spot = (text ?? "").toLowerCase();
   if (!spot) return "";
@@ -162,6 +146,8 @@ const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 const withArticle = (noun: string) => `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
 
 interface DraftInput {
+  asks: string[];
+  exactGuests:string;
   kind: PartnerKind | "";
   eventName: string;
   date: string;
@@ -169,7 +155,6 @@ interface DraftInput {
   sizeId: string;
   location: string;
   audienceType: string;
-  askIds: string[];
   note: string;
   tier?: SponsorTier;
   visibility: string[];
@@ -186,7 +171,7 @@ interface DraftInput {
 function draftSummary(v: DraftInput): string {
   const name = v.eventName.trim() || "Our event";
   const kindLabel = v.kind ? withArticle(lower(PARTNER_KINDS[v.kind].label)) : "an event";
-  const guests = sizeOptions.find((o) => o.id === v.sizeId)?.label.toLowerCase();
+  const guests = v.exactGuests || sizeOptions.find((o) => o.id === v.sizeId)?.label.toLowerCase();
 
   const opening = [
     `${name} is ${kindLabel}`,
@@ -204,7 +189,7 @@ function draftSummary(v: DraftInput): string {
     ".",
   ].join("");
 
-  const asks = labelsOf(askOptions, v.askIds).map(lower);
+  const asks = v.asks.map(lower);
   const tierLabel = SPONSOR_TIERS.find((o) => o.id === v.tier)?.label;
   const askLine = [
     asks.length ? `We are asking Grab for ${sentenceList(asks)}` : "We are asking Grab to partner with us",
@@ -233,6 +218,9 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
   const [eventName, setEventName] = useState("");
   const [date, setDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [exactGuests,setExactGuests]=useState("");
+  const [cash,setCash]=useState("");
+  const [codes,setCodes]=useState("");
   const [sizeId, setSizeId] = useState("");
   const [location, setLocation] = useState("");
   const [audienceType, setAudienceType] = useState("");
@@ -283,7 +271,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
       endDate: read.endDate && read.endDate !== read.date ? read.endDate : "",
       sizeId: sizeIdFor(read.audienceSize),
       location: read.location?.trim() ?? "",
-      audienceType: read.audienceType?.trim() ?? "",
+      audienceType: read.audiences?.map(a=>a==="young-pro"?"Young professionals":a).join(", ") || read.audienceType?.trim() || "",
       askIds: askIdsFor(read),
       note: read.keyAsk?.trim() ?? "",
       visibility: read.visibility.filter((v) => v in VISIBILITY_LABELS),
@@ -295,6 +283,9 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
     setDate(next.date);
     setEndDate(next.endDate);
     setSizeId(next.sizeId);
+    setExactGuests(read.audienceSize && read.audienceSize>0 ? String(read.audienceSize) : "");
+    setCash(read.cashNeeded && read.cashNeeded > 0 ? String(read.cashNeeded) : "");
+    setCodes(read.codesNeeded && read.codesNeeded > 0 ? String(read.codesNeeded) : "");
     setLocation(next.location);
     setAudienceType(next.audienceType);
     setAskIds(next.askIds);
@@ -302,7 +293,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
     setVisibility(next.visibility);
     setBoothSpot(next.boothSpot);
     setOfferNote(next.offerNote);
-    if (read.sponsorTier) setTier(read.sponsorTier);
+    setTier(next.askIds.includes("cash") && read.sponsorTier==="in_kind" ? undefined : read.sponsorTier ?? undefined);
     if (!email && read.contactEmail) setEmail(read.contactEmail);
 
     const found = (Object.keys(next) as (keyof typeof next)[]).filter((key) => {
@@ -320,13 +311,13 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
    * Uploads the deck and has the AI read it. One pick is one paid read, so
    * the drop zone is replaced by the reading state until it answers.
    */
-  async function readPdf(f: File) {
+  async function readPdf(f: File, existing?:string) {
     setReading(true);
     setReadError("");
     setAiNotice("");
     let stored: string;
     try {
-      stored = (await uploadDeck(f)).id;
+      stored = existing ?? (await uploadDeck(f)).id;
       setUploadId(stored);
     } catch (err) {
       setFile(null);
@@ -363,7 +354,9 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
     }
   }
 
+  const {asks,keyAsk,codesNeeded}=supportRequest(askIds,cash,codes,note);
   const draftInput: DraftInput = {
+    asks, exactGuests,
     kind,
     eventName,
     date,
@@ -371,7 +364,6 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
     sizeId,
     location,
     audienceType,
-    askIds,
     note,
     tier,
     visibility,
@@ -426,13 +418,18 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
   /** Still empty and not found in the PDF — highlighted until answered. */
   const missing = (key: FieldKey) => !!extracted?.missing.includes(key) && !values[key];
 
+  const wantsCash=askIds.includes("cash");
+  const wantsCodes=askIds.includes("prizes");
   const readyToSend =
+    keyAsk.length>=2 && keyAsk.length<=400 &&
+    (!wantsCash || Number(cash)<=1000000) &&
+    (!wantsCodes || Number(codes)<=100000) && Number(exactGuests)<=1000000 &&
     values.kind &&
     values.eventName &&
     values.date &&
     values.sizeId &&
     values.location &&
-    note.trim().length > 0 &&
+    (askIds.length > 0 || note.trim().length >= 2) &&
     values.visibility &&
     values.boothSpot &&
     /\S+@\S+\.\S+/.test(email);
@@ -508,17 +505,16 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
         {
           key: "sizeId",
           label: "Guests",
-          value: sizeOptions.find((o) => o.id === sizeId)?.label ?? "",
+          value: exactGuests || sizeOptions.find((o) => o.id === sizeId)?.label || "",
           ai: aiFilled("sizeId"),
           control: (
-            <Select
-              label="How many guests?"
-              placeholder="Choose a range"
-              options={sizeOptions}
-              value={sizeId}
-              onChange={setSizeId}
-              missing={missing("sizeId")}
-            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Exact guests" value={exactGuests} onChange={v=>{
+                const n=v.replace(/\D/g,""); setExactGuests(n);setSizeId(sizeIdFor(Number(n)));
+              }} placeholder="Enter a count" />
+              <Select label="Or choose a range" placeholder="Choose a range" options={sizeOptions} value={sizeId}
+                onChange={v=>{setSizeId(v);setExactGuests("")}} missing={missing("sizeId")} />
+            </div>
           ),
         },
         {
@@ -528,7 +524,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
           ai: aiFilled("location"),
           control: (
             <Field
-              label="Where is it?"
+              label="Venue / location"
               value={location}
               onChange={setLocation}
               placeholder="Venue, city"
@@ -560,12 +556,12 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
       facts: [
         {
           key: "tier",
-          label: "Sponsorship",
+          label: "Sponsor tier",
           value: SPONSOR_TIERS.find((o) => o.id === tier)?.label ?? "",
           optional: true,
           control: (
             <div>
-              <p className="text-[12px] font-medium text-ink-2">Type of sponsorship</p>
+              <p className="text-[12px] font-medium text-ink-2">Sponsor package (optional)</p>
               <div className="mt-1.5 grid grid-cols-3 gap-2">
                 {SPONSOR_TIERS.map((o) => {
                   const on = tier === o.id;
@@ -573,6 +569,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
                     <button
                       key={o.id}
                       type="button"
+                      disabled={o.id==="in_kind" && wantsCash}
                       aria-pressed={on}
                       onClick={() => setTier(on ? undefined : o.id)}
                       className={cn(
@@ -592,28 +589,39 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
         },
         {
           key: "askIds",
+          optional:note.trim().length>=2,
           label: "Key ask",
           value: labelsOf(askOptions, askIds).join(", "),
           ai: aiFilled("askIds"),
           control: (
-            <MultiSelect
-              label="Your key ask"
-              placeholder="Select all that apply"
-              options={askOptions}
-              selected={askIds}
-              onToggle={(id) => setAskIds(toggle(askIds, id))}
-            />
+            <fieldset className="space-y-3">
+              <legend className="text-xs font-medium text-ink-2">Key ask · Select all that apply</legend>
+              {extracted && <p className="text-xs text-ink-3">Review the selections from your proposal. Untick any alternatives you don’t want to request.</p>}
+              {askOptions.map(o=><div key={o.id} className="grid items-center gap-2 sm:grid-cols-2">
+                <label className="flex min-h-10 items-center gap-2 text-sm">
+                  <input type="checkbox" className="size-4 accent-brand" checked={askIds.includes(o.id)}
+                    onChange={()=>{
+                      if(o.id==="cash" && !wantsCash && tier==="in_kind") setTier(undefined);
+                      setAskIds(toggle(askIds,o.id));
+                    }}/>{o.label}
+                </label>
+                {o.id==="cash" && wantsCash && <Field label="Cash amount (whole USD)" value={cash} placeholder="If known" onChange={v=>{const n=v.replace(/[$, ]/g,"");if(/^\d*$/.test(n))setCash(n)}}/>}
+                {o.id==="prizes" && wantsCodes && <Field label="Number of promo codes" value={codes} placeholder="If known" onChange={v=>{const n=v.replace(/[, ]/g,"");if(/^\d*$/.test(n))setCodes(n)}}/>}
+              </div>)}
+              {((wantsCash && Number(cash)>1000000)||(wantsCodes && Number(codes)>100000)) && <p role="alert">Maximum $1,000,000 cash and 100,000 codes.</p>}
+              {keyAsk.length>400 && <p role="alert">Shorten the details by {keyAsk.length-400} characters.</p>}
+            </fieldset>
           ),
         },
         {
           key: "note",
+          optional:true,
           label: "Details",
           value: note.trim(),
           ai: aiFilled("note"),
           control: (
             <TextArea
               label="Details"
-              required
               value={note}
               onChange={setNote}
               placeholder={"• How guests will use the codes\n• Where pickups happen\n• Anything else you need"}
@@ -706,13 +714,9 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
   const gaps = groups.flatMap((g) => g.facts).filter((f) => !f.optional && !f.value);
 
   async function handleSubmit() {
-    if (!file || submitting) return;
+    if (!file || submitting || !readyToSend) return;
 
-    const guests = sizeOptions.find((s) => s.id === sizeId)?.value ?? 0;
-    // Promo codes are Grab's default in-kind support when nothing is picked.
-    const picked = labelsOf(askOptions, askIds);
-    const asks = picked.length ? picked : ["Promo codes for guests"];
-
+    const guests = Number(exactGuests) || sizeOptions.find(s=>s.id===sizeId)?.value || 0;
     const input: NewProposal = {
       eventName: eventName.trim(),
       partnerKind: (kind || "other") as PartnerKind,
@@ -723,8 +727,8 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
       // Optional on the form, required by the API.
       audienceType: audienceType.trim() || "Not specified",
       audienceSize: guests,
-      keyAsk: [asks.join(", "), note.trim()].filter(Boolean).join(" — "),
-      codesNeeded: suggestedCodes(guests),
+      keyAsk,
+      codesNeeded,
       inReturn: [labelsOf(visibilityOptions, visibility).join(", "), offerNote.trim()]
         .filter(Boolean)
         .join(" — "),
@@ -934,6 +938,11 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
                   {extracted?.filled ? `${extracted.filled} fields extracted by EventDesk AI` : "Attached"}
                 </p>
               </div>
+              {file && <Button variant="secondary" onClick={()=>{
+                if(!window.confirm("Read this PDF again and replace the form answers with the extracted details?")) return;
+                setStep(1);
+                void readPdf(file,uploadId??undefined);
+              }}>Refill from PDF</Button>}
               <Button variant="secondary" icon="refresh" onClick={() => setStep(1)}>
                 Replace
               </Button>
@@ -992,7 +1001,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
                 {group.title}
               </h3>
               <div className="divide-y divide-line">
-                {group.facts.map((fact) => (
+                {group.facts.map((fact) => ["askIds","location"].includes(fact.key) ? <div key={fact.key} id={"fact-"+fact.key} className="p-4">{fact.control}</div> : (
                   <FactRow
                     key={fact.key}
                     fact={fact}

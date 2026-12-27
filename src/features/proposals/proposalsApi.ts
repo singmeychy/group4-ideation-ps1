@@ -52,6 +52,8 @@ export interface ProposalRead {
   keyAsk: string | null;
   codesNeeded: number | null;
   cashNeeded: number | null;
+  supportTypes?: ("cash"|"in_kind"|"promo_codes"|"pickup")[] | null;
+  audiences?: string[];
   inReturn: string | null;
   sponsorTier: SponsorTier | null;
   sponsorTierSuggested: boolean;
@@ -106,6 +108,8 @@ const offerBody = (terms: OfferTerms) => ({
   value: Math.max(0, Math.round(terms.value)),
   scheme: {
     discountId: terms.scheme.discountId,
+    cash: terms.scheme.cash ?? 0,
+    avgDiscount: terms.scheme.avgDiscount,
     codes: Math.max(0, Math.round(terms.scheme.codes)),
     validFrom: terms.scheme.validFrom,
     validTo: terms.scheme.validTo,
@@ -354,16 +358,24 @@ export type Forecast =
   | { status: "missing_fields"; missing: string[]; message: string }
   | { status: "not_enough_data"; events_available: number; needed: number; message: string };
 
-export function fetchEstimateApi(
-  id: string,
-  options: { codeType?: string; codes?: number } = {}
-): Promise<Forecast> {
-  const params = new URLSearchParams();
-  if (options.codeType) params.set("codeType", options.codeType);
-  if (options.codes && options.codes > 0) params.set("codes", String(Math.round(options.codes)));
-  const qs = params.toString();
-  return api<Forecast>(`/proposals/${enc(id)}/estimate${qs ? `?${qs}` : ""}`);
-}
+export type Budget = {
+  status: "ok"; suggested: number; lower: number; upper: number; cost_per_guest: number;
+  range_pct: number; close_count: number;
+  closest_events: (Pick<ClosestEvent,"event_id"|"event_name"|"guests"|"match_count"|"matches"|"total_discount_cost"> & {
+    cash_paid:number; total_sponsorship_cost:number; cost_per_guest:number;
+  })[];
+};
+
+export type Sponsorship = {
+  budget: Budget | {status:"not_enough_data";events_available:number};
+  promo_options: Record<string,Forecast>;
+  history_source:string;
+};
+
+export const fetchSponsorship = (proposal:object) =>
+  api<Sponsorship>("/forecast/sponsorship", {method:"POST",body:{
+    proposal, use_demo_history:true, include_promo_options:true
+  }});
 
 export function matchKindApi(description: string): Promise<{ partnerKind: PartnerKind }> {
   return api<{ partnerKind: PartnerKind }>("/proposals/match-kind", {

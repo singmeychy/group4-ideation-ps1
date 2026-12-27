@@ -1,7 +1,10 @@
 import { fileURLToPath, URL } from "node:url";
+import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+
+const root = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -11,6 +14,14 @@ export default defineConfig({
     // neither reads the other's config, so the pair has to be kept in step.
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
+    },
+  },
+  build: {
+    rollupOptions: {
+      input: {
+        main: resolve(root, "index.html"),
+        forecast: resolve(root, "forecast.html"),
+      },
     },
   },
 });

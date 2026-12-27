@@ -11,6 +11,7 @@ import { inReview, staffStatus } from "@/shared/domain/status";
 import { countdown, daysUntil, eventOver, formatDates, formatDay } from "@/shared/format/dates";
 import { OfferEditor } from "@/features/offers/OfferEditor";
 import { ValueEstimateCard } from "@/features/scoring/AiReview";
+import { SponsorshipBudget } from "@/features/scoring/SponsorshipBudget";
 import Icon from "@/shared/ui/Icon";
 import { Badge, Button, Card } from "@/shared/ui/ui";
 import { cn } from "@/shared/ui/cn";
@@ -332,6 +333,8 @@ function Calculator({
       <div className="min-w-0 space-y-4">
         <ForecastCard
           proposalId={proposal.id}
+          guests={proposal.audienceSize}
+          offerCost={Math.round(schemeCost(terms.scheme))}
           codeType={terms.scheme.discountId}
           codes={terms.scheme.codes}
           reviewing={reviewing}
@@ -371,12 +374,16 @@ function Calculator({
  */
 function ForecastCard({
   proposalId,
+  guests,
+  offerCost,
   codeType,
   codes,
   reviewing,
   onUseSuggested,
 }: {
   proposalId: string;
+  guests: number;
+  offerCost: number;
   codeType: string;
   codes: number;
   reviewing: boolean;
@@ -418,7 +425,11 @@ function ForecastCard({
   const error = state?.key === requestKey ? state.error : undefined;
 
   return (
-    <Card className="p-4">
+    <div className="space-y-4">
+      {!error && forecast?.status === "ok" && (
+        <SponsorshipBudget forecast={forecast} guests={guests} offer={offerCost} />
+      )}
+      <Card className="p-4">
       <div className="flex flex-wrap items-center gap-2">
         <Icon name="chart" size={15} className="shrink-0 text-brand" />
         <h4 className="text-[13px] font-medium text-ink">Cost forecast</h4>
@@ -532,6 +543,7 @@ function ForecastCard({
           )}
         </div>
       )}
-    </Card>
+      </Card>
+    </div>
   );
 }

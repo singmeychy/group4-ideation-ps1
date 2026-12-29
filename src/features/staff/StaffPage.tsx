@@ -13,12 +13,12 @@ import StaffAgreements from "@/features/agreements/StaffAgreements";
 import StaffCalculator from "@/features/scoring/StaffCalculator";
 import StaffMessages from "@/features/messages/StaffMessages";
 import Icon from "@/shared/ui/Icon";
-import { Badge, Card, Drawer } from "@/shared/ui/ui";
+import { Badge, Card, Drawer, LoadingCard } from "@/shared/ui/ui";
 import { STAFF } from "@/features/auth/account";
 import { cn } from "@/shared/ui/cn";
 
 export default function StaffPage({ onSignOut }: { onSignOut: () => void }) {
-  const { proposals } = useProposals();
+  const { proposals, loadState } = useProposals();
   const [section, setSection] = useState<StaffSection>("overview");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
@@ -26,6 +26,14 @@ export default function StaffPage({ onSignOut }: { onSignOut: () => void }) {
   const [calcId, setCalcId] = useState<string | null>(null);
   // Offers as set in the Offer builder, by proposal — what "Send offer" sends.
   const [drafts, setDrafts] = useState<Record<string, OfferTerms>>({});
+
+  const setDraft = (id: string, terms: OfferTerms | undefined) =>
+    setDrafts((d) => {
+      const next = { ...d };
+      if (terms) next[id] = terms;
+      else delete next[id];
+      return next;
+    });
 
   const count = (fn: (p: Proposal) => boolean) => proposals.filter(fn).length;
 
@@ -35,6 +43,7 @@ export default function StaffPage({ onSignOut }: { onSignOut: () => void }) {
     setThreadId(null);
     setAgreementId(null);
     setCalcId(null);
+    setDrafts({});
     onSignOut();
   }
 
@@ -93,51 +102,51 @@ export default function StaffPage({ onSignOut }: { onSignOut: () => void }) {
 
         <main className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
           <div className="@container mx-auto max-w-[1600px] px-4 py-4 sm:px-6">
-            {section === "overview" && (
-              <StaffOverview onOpenProposal={openProposal} onOpenSection={setSection} />
-            )}
+            {loadState !== "ready" ? (
+              <LoadingCard failed={loadState === "failed"} />
+            ) : (
+              <>
+                {section === "overview" && (
+                  <StaffOverview onOpenProposal={openProposal} onOpenSection={setSection} />
+                )}
 
-            {section === "proposals" && (
-              <ProposalsSection
-                selectedId={selectedId}
-                onSelect={setSelectedId}
-                onOpenChat={openThread}
-                drafts={drafts}
-                onOpenCalculator={openCalculator}
-                onOpenSection={(s) => {
-                  if (s === "agreements" && selectedId) openAgreement(selectedId);
-                  else setSection(s);
-                }}
-              />
-            )}
+                {section === "proposals" && (
+                  <ProposalsSection
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                    onOpenChat={openThread}
+                    drafts={drafts}
+                    onDraft={setDraft}
+                    onOpenCalculator={openCalculator}
+                    onOpenSection={(s) => {
+                      if (s === "agreements" && selectedId) openAgreement(selectedId);
+                      else setSection(s);
+                    }}
+                  />
+                )}
 
-            {section === "approvals" && (
-              <StaffApprovals onOpenProposal={openProposal} onOpenAgreement={openAgreement} />
-            )}
+                {section === "approvals" && (
+                  <StaffApprovals onOpenProposal={openProposal} onOpenAgreement={openAgreement} />
+                )}
 
-            {section === "agreements" && (
-              <StaffAgreements selectedId={agreementId} onSelect={setAgreementId} />
-            )}
+                {section === "agreements" && (
+                  <StaffAgreements selectedId={agreementId} onSelect={setAgreementId} />
+                )}
 
-            {section === "messages" && (
-              <StaffMessages threadId={threadId} onSelect={setThreadId} />
-            )}
+                {section === "messages" && (
+                  <StaffMessages threadId={threadId} onSelect={setThreadId} />
+                )}
 
-            {section === "calculator" && (
-              <StaffCalculator
-                pickedId={calcId}
-                onPick={setCalcId}
-                drafts={drafts}
-                onDraft={(id, terms) =>
-                  setDrafts((d) => {
-                    const next = { ...d };
-                    if (terms) next[id] = terms;
-                    else delete next[id];
-                    return next;
-                  })
-                }
-                onOpenProposal={openProposal}
-              />
+                {section === "calculator" && (
+                  <StaffCalculator
+                    pickedId={calcId}
+                    onPick={setCalcId}
+                    drafts={drafts}
+                    onDraft={setDraft}
+                    onOpenProposal={openProposal}
+                  />
+                )}
+              </>
             )}
           </div>
         </main>
@@ -181,6 +190,7 @@ function ProposalsSection({
   onSelect,
   onOpenChat,
   drafts,
+  onDraft,
   onOpenCalculator,
   onOpenSection,
 }: {
@@ -188,6 +198,7 @@ function ProposalsSection({
   onSelect: (id: string | null) => void;
   onOpenChat: (proposalId: string) => void;
   drafts: Record<string, OfferTerms>;
+  onDraft: (proposalId: string, terms: OfferTerms | undefined) => void;
   onOpenCalculator: (proposalId: string) => void;
   onOpenSection: (section: StaffSection) => void;
 }) {
@@ -364,6 +375,7 @@ function ProposalsSection({
             proposal={selected}
             onOpenChat={() => onOpenChat(selected.id)}
             draft={drafts[selected.id]}
+            onDraft={(terms) => onDraft(selected.id, terms)}
             onOpenCalculator={() => onOpenCalculator(selected.id)}
             onOpenSection={onOpenSection}
             onDecided={(outcome) => advance(selected, outcome)}

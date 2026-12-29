@@ -51,6 +51,14 @@ export const costLabel = (s: PromoScheme) =>
       ? `≈ ${usd(schemeCost(s))}`
       : "—";
 
+/** The terms of an offer that was sent, to start the next one from. */
+export const termsOf = ({ value, scheme, asks, inKind }: OfferTerms): OfferTerms => ({
+  value,
+  scheme,
+  asks,
+  inKind,
+});
+
 /** Whether there is anything in the offer to send yet. */
 export const hasOffer = ({ scheme: s, inKind }: OfferTerms) =>
   cashOf(s) > 0 || s.codes > 0 || inKind.some((x) => x.trim());

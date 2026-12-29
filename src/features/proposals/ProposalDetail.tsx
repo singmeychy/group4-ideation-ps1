@@ -7,14 +7,14 @@ import { estimateScores } from "@/shared/domain/score";
 import { useOfferBasis } from "@/features/scoring/offerBasis";
 import { useAiDraft } from "@/features/offers/aiDraft";
 import { isOffline } from "@/shared/api/api";
-import { askedCash, cashOf, costLabel, hasOffer, cashOnly, offerLabel, pickedAsks } from "@/shared/domain/scheme";
+import { askedCash, cashOf, costLabel, hasOffer, cashOnly, offerLabel, pickedAsks, termsOf } from "@/shared/domain/scheme";
 import { inReview, reachedAt } from "@/shared/domain/status";
 import { PARTNER_KINDS, guestLabel, proposalRef } from "@/shared/domain/partner";
 import { formatDates, formatDay } from "@/shared/format/dates";
 import Icon from "@/shared/ui/Icon";
 import { Button, Card } from "@/shared/ui/ui";
 import DeckPopup from "@/features/proposals/DeckPopup";
-import { ReadingCard } from "@/features/scoring/AiReview";
+import { ForecastChanged, ReadingCard } from "@/features/scoring/AiReview";
 import { DraftCard } from "@/features/offers/OfferEditor";
 import type { StaffSection } from "@/features/staff/StaffNav";
 import { cn } from "@/shared/ui/cn";
@@ -32,10 +32,13 @@ export default function ProposalDetail({
   onDecided,
   draft: calcTerms,
   onOpenCalculator,
+  onDraft,
 }: {
   proposal: Proposal;
   /** The offer as last set in the Offer builder, if it was opened. */
   draft?: OfferTerms;
+  /** Keeps an offer as set, or with undefined drops it. */
+  onDraft: (terms: OfferTerms | undefined) => void;
   /** Opens the Offer builder on this proposal. */
   onOpenCalculator: () => void;
   /** Opens this proposal's thread in the Messages section. */
@@ -52,7 +55,7 @@ export default function ProposalDetail({
     sendOffer: sendOfferAction,
     declineProposal,
   } = useProposals();
-  const basis = useOfferBasis(proposal);
+  const basis = useOfferBasis(proposal, { terms: calcTerms });
   const [deckOpen, setDeckOpen] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
@@ -84,12 +87,8 @@ export default function ProposalDetail({
   }, [proposal.id]);
 
   // A countered or sent-back offer starts from what was last on the table.
-  const startTerms = (): OfferTerms => {
-    if (!proposal.offer) return basis.terms;
-    const { value, scheme, asks, inKind } = proposal.offer;
-    return { value, scheme, asks, inKind };
-  };
-  const terms = calcTerms ?? startTerms();
+  const set = calcTerms ?? (proposal.offer && termsOf(proposal.offer));
+  const terms = set ?? basis.terms;
 
   // The draft follows the offer until the reviewer types in it.
   const ai = useAiDraft(proposal, terms, reviewing && !reading && hasOffer(terms));
@@ -114,8 +113,10 @@ export default function ProposalDetail({
       await sendOfferAction(
         proposal.id,
         { ...terms, inKind: terms.inKind.map((i) => i.trim()).filter(Boolean) },
-        draft.trim()
+        draft.trim(),
+        basis.guests
       );
+      onDraft(undefined);
       onDecided?.("sent");
     } catch (err) {
       setActionFailure({
@@ -253,6 +254,16 @@ export default function ProposalDetail({
           <ReadingCard />
         ) : (
           <>
+            {basis.update && (
+              <ForecastChanged
+                update={basis.update}
+                guests={basis.guests}
+                onTake={(take) => {
+                  const next = take(set);
+                  if (next) onDraft(next);
+                }}
+              />
+            )}
             <OfferCard
               scheme={shown}
               untouched={reviewing && !calcTerms}

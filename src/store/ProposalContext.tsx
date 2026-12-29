@@ -6,6 +6,7 @@ import {
   approveOfferApi,
   counterOfferApi,
   declineProposalApi,
+  fetchForecastVersion,
   fetchProposals,
   generateAgreementApi,
   markAgreementReviewedApi,
@@ -22,8 +23,8 @@ import {
 } from "@/features/proposals/proposalsApi";
 import { fetchPastDeals, fetchScoring, saveScoring } from "@/features/scoring/scoringApi";
 import { clearDrafts } from "@/features/offers/aiDraft";
-import { clearForecasts } from "@/features/scoring/forecast";
-import { clearGuestCounts } from "@/features/scoring/offerBasis";
+import { clearForecasts, noteForecastVersion } from "@/features/scoring/forecast";
+import { clearHeldForecasts } from "@/features/scoring/offerBasis";
 import type { Role } from "@/features/auth/roles";
 import { DEFAULT_SCORING, type ScoringConfig } from "@/shared/domain/scoring";
 import type { Sender } from "@/types/message";
@@ -51,6 +52,7 @@ export function ProposalProvider({ role, children }: Props) {
     budget: 3000,
   });
   const [syncFailed, setSyncFailed] = useState(false);
+  const [loadState, setLoadState] = useState<"loading" | "failed" | "ready">("loading");
 
   const proposalsRef = useRef(state.proposals);
   useEffect(() => {
@@ -78,9 +80,24 @@ export function ProposalProvider({ role, children }: Props) {
       if (document.hidden) return;
       try {
         const proposals = await fetchProposals(role!);
-        if (live) dispatch({ type: "receiveProposals", proposals });
+        if (!live) return;
+        dispatch({ type: "receiveProposals", proposals });
+        setLoadState("ready");
       } catch {
-        if (live) setSyncFailed(true);
+        if (!live) return;
+        setSyncFailed(true);
+        setLoadState((s) => (s === "ready" ? s : "failed"));
+      }
+    }
+
+    /** New results anywhere change the forecasts here too. */
+    async function syncForecasts() {
+      if (role !== "staff" || document.hidden) return;
+      try {
+        const { version } = await fetchForecastVersion();
+        if (live) noteForecastVersion(version);
+      } catch {
+        // Asked again at the next turn.
       }
     }
 
@@ -99,12 +116,16 @@ export function ProposalProvider({ role, children }: Props) {
     function syncAll() {
       void syncProposals();
       void syncMessages();
+      void syncForecasts();
     }
 
     syncAll();
     void syncStaffData();
     const messageTimer = setInterval(() => void syncMessages(), MESSAGES_EVERY);
-    const proposalTimer = setInterval(() => void syncProposals(), PROPOSALS_EVERY);
+    const proposalTimer = setInterval(() => {
+      void syncProposals();
+      void syncForecasts();
+    }, PROPOSALS_EVERY);
     document.addEventListener("visibilitychange", syncAll);
     return () => {
       live = false;
@@ -113,7 +134,8 @@ export function ProposalProvider({ role, children }: Props) {
       document.removeEventListener("visibilitychange", syncAll);
       clearForecasts();
       clearDrafts();
-      clearGuestCounts();
+      clearHeldForecasts();
+      setLoadState("loading");
       dispatch({ type: "signedOut" });
     };
   }, [role]);
@@ -146,8 +168,8 @@ export function ProposalProvider({ role, children }: Props) {
     dispatch({ type: "receiveProposals", proposals: [updated] });
   }, []);
 
-  const sendOffer = useCallback(async (id: string, terms: OfferTerms, message: string) => {
-    const updated = await sendOfferApi(id, terms, message);
+  const sendOffer = useCallback(async (id: string, terms: OfferTerms, message: string, guests: number) => {
+    const updated = await sendOfferApi(id, terms, message, guests);
     dispatch({ type: "receiveProposals", proposals: [updated] });
   }, []);
 
@@ -249,6 +271,7 @@ export function ProposalProvider({ role, children }: Props) {
         uploadReport,
         updateScoring,
         syncFailed,
+        loadState,
       }}
     >
       {children}

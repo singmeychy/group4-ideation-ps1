@@ -1,3 +1,5 @@
+import type { CashForecast, Forecast } from "@/features/proposals/proposalsApi";
+
 /**
  * Where a proposal is in the partnership workflow:
  *
@@ -111,6 +113,8 @@ export interface Offer extends OfferTerms {
   sentAt: number;
   /** 1 for the first offer, 2 after the organizer's first counter, … */
   round: number;
+  /** Staff only: the forecast as it was when this was sent. Missing on older offers. */
+  forecast?: { guests: number; at: number; promo: Forecast | null; cash: CashForecast };
 }
 
 /** What the organizer sent back instead of accepting. */
@@ -205,6 +209,8 @@ export interface Proposal {
   submittedAt: number;
   isMine?: boolean;       // true = submitted by the organizer in this demo
   scores?: Scores;
+  /** Staff only: the guest count the offer is sized on, when not the proposal's. */
+  offerGuests?: number;
   offer?: Offer;
   counter?: Counter;
   /** Internal only: why approval sent the offer back. Never shown to the organizer. */

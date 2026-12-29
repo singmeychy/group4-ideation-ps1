@@ -155,12 +155,21 @@ export async function draftOfferMessage(proposalId: string, terms: OfferTerms): 
 export async function sendOfferApi(
   id: string,
   terms: OfferTerms,
-  message: string
+  message: string,
+  guests: number
 ): Promise<Proposal> {
   return await api<Proposal>(`/proposals/${enc(id)}/offer`, {
       method: "POST",
-      body: { ...offerBody(terms), message },
+      body: { ...offerBody(terms), message, guests: guests || undefined },
     });
+}
+
+/** The guest count the offer is sized on, for every reviewer. Null is the proposal's own. */
+export async function setOfferGuestsApi(id: string, guests: number | null): Promise<Proposal> {
+  return await api<Proposal>(`/proposals/${enc(id)}/offer-guests`, {
+    method: "PATCH",
+    body: { guests },
+  });
 }
 
 export async function acceptOfferApi(id: string): Promise<Proposal> {
@@ -291,8 +300,12 @@ export type Forecast =
   | { status: "not_enough_data"; events_available: number; needed: number }
   | { status: "missing_fields"; missing: string[] };
 
-export interface Estimate {
-  forecast: Forecast;
+/** Every kind of code and the cash, from one reading of the past events. */
+export interface Estimates {
+  /** Changes when a past event does. */
+  version: string;
+  by: Record<"pct50" | "pct30" | "flat1" | "free5", Forecast>;
+  cash: CashForecast;
 }
 
 /** One past event the cash forecast leaned on. */
@@ -330,15 +343,11 @@ const query = (params: Record<string, string | number | undefined>) => {
   return set.length ? `?${new URLSearchParams(set.map(([k, v]) => [k, String(v)]))}` : "";
 };
 
-export const fetchEstimate = (
-  proposalId: string,
-  codeType: string,
-  guests?: number,
-  codes?: number
-) => api<Estimate>(`/proposals/${enc(proposalId)}/estimate${query({ codeType, guests, codes })}`);
+export const fetchEstimates = (proposalId: string, guests: number, codes?: number) =>
+  api<Estimates>(`/proposals/${enc(proposalId)}/estimates${query({ guests, codes })}`);
 
-export const fetchCashEstimate = (proposalId: string, guests?: number) =>
-  api<{ forecast: CashForecast }>(`/proposals/${enc(proposalId)}/estimate/cash${query({ guests })}`);
+/** The version of the past events now, to compare with a forecast's. */
+export const fetchForecastVersion = () => api<{ version: string }>("/forecast/version");
 
 /** The closest fixed event type for one described as Other, or "other". */
 export function matchKindApi(description: string): Promise<{ partnerKind: PartnerKind }> {

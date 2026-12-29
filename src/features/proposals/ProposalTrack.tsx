@@ -4,7 +4,7 @@ import { ORGANIZER_STAGES, organizerProgress, organizerStatus } from "@/shared/d
 import type { StageProgress } from "@/shared/domain/status";
 import type { Proposal } from "@/types/proposal";
 import Icon from "@/shared/ui/Icon";
-import { Badge, Button, Card, EmptyState } from "@/shared/ui/ui";
+import { Badge, Button, Card, EmptyState, LoadingCard } from "@/shared/ui/ui";
 import { cn } from "@/shared/ui/cn";
 import { formatDates } from "@/shared/format/dates";
 
@@ -32,11 +32,14 @@ function matches(p: Proposal, f: Filter): boolean {
 
 /** My proposals: each application, where it stands, and what is next. */
 export default function ProposalTrack({ onOpenProposal, onNew }: Props) {
-  const { proposals } = useProposals();
+  const { proposals, loadState } = useProposals();
   const [filter, setFilter] = useState<Filter>("all");
 
   const mine = proposals.filter((p) => p.isMine);
   const shown = mine.filter((p) => matches(p, filter));
+
+  if (loadState !== "ready" && mine.length === 0)
+    return <LoadingCard failed={loadState === "failed"} />;
 
   return (
     <div className="space-y-4">

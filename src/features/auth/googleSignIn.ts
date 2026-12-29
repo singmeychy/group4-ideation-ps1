@@ -29,9 +29,16 @@ interface GoogleIdentityApi {
       initialize(options: {
         client_id: string;
         callback: (response: { credential?: string }) => void;
+        auto_select?: boolean;
+        button_auto_select?: boolean;
         cancel_on_tap_outside?: boolean;
+        itp_support?: boolean;
+        use_fedcm_for_prompt?: boolean;
+        use_fedcm_for_button?: boolean;
         locale?: string;
       }): void;
+      disableAutoSelect?: () => void;
+      cancel?: () => void;
       renderButton(
         parent: HTMLElement,
         options: {
@@ -93,6 +100,7 @@ function load(): Promise<GoogleIdentityApi> {
 export async function renderGoogleButton(
   parent: HTMLElement,
   onCredential: (credential: string) => void,
+  onError?: (message: string) => void,
 ): Promise<void> {
   if (!googleConfigured()) {
     throw new Error("Google sign-in is not configured.");
@@ -102,14 +110,29 @@ export async function renderGoogleButton(
   api.accounts.id.initialize({
     client_id: GOOGLE_CLIENT_ID,
     callback: ({ credential }) => {
-      if (credential) onCredential(credential);
+      if (credential) {
+        onCredential(credential);
+      } else {
+        onError?.(
+          "Google sign-in did not complete. Try again or pick another account.",
+        );
+      }
     },
+    auto_select: false,
+    button_auto_select: false,
     cancel_on_tap_outside: true,
+    itp_support: true,
+    // Keep the explicit popup account chooser instead of Chrome's FedCM
+    // sheet, which can stall when a Chrome profile has multiple Google
+    // accounts or third-party sign-in restrictions.
+    use_fedcm_for_prompt: false,
+    use_fedcm_for_button: false,
     // Google otherwise picks the browser's language, which leaves one Khmer
     // button in the middle of an English form. The app is not translated, so
     // the button should not be either.
     locale: LOCALE,
   });
+  parent.innerHTML = "";
   api.accounts.id.renderButton(parent, {
     type: "standard",
     theme: "outline",
@@ -120,6 +143,16 @@ export async function renderGoogleButton(
     logo_alignment: "center",
     locale: LOCALE,
   });
+}
+
+/** Prevents Google from auto-reusing the previous account after sign-out. */
+export function resetGoogleSignIn(): void {
+  try {
+    window.google?.accounts?.id?.disableAutoSelect?.();
+    window.google?.accounts?.id?.cancel?.();
+  } catch {
+    // GSI script was never loaded on this tab.
+  }
 }
 
 /**

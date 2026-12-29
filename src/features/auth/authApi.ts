@@ -1,5 +1,6 @@
 import { api, forgetToken, keepToken, type TokenGrant } from "@/shared/api/api";
 import type { Account } from "@/features/auth/account";
+import { resetGoogleSignIn } from "@/features/auth/googleSignIn";
 import type { Role } from "@/features/auth/roles";
 
 /**
@@ -163,6 +164,7 @@ export async function signOut(): Promise<void> {
   } catch {
     // Already expired, or offline. Either way the token goes.
   } finally {
+    resetGoogleSignIn();
     forgetToken();
   }
 }

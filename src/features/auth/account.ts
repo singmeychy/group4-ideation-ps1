@@ -1,3 +1,5 @@
+import type { StaffRole } from "@/features/auth/roles";
+
 /**
  * Who is signed in to the mini app. Partnership runs inside Grab, so the
  * organizer never signs in again — the portal inherits the Grab account and
@@ -13,6 +15,10 @@ export interface Account {
   phone: string;
   /** What the portal lets this account do, in their words. */
   role: string;
+  /** Grab console permission level (`super_admin` can create users). */
+  staffRole?: StaffRole;
+  /** True when the account must replace a temporary password before continuing. */
+  mustChangePassword?: boolean;
 }
 
 export const ORGANIZER: Account = {
@@ -33,6 +39,7 @@ export const STAFF: Account = {
   email: "lina.sok@grab.com",
   phone: "+855 77 889 900",
   role: "Partnership reviewer",
+  staffRole: "super_admin",
 };
 
 /** Only work addresses reach the console. */

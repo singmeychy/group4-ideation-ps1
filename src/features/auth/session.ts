@@ -1,7 +1,7 @@
 import { mayHaveSession, refreshOnce } from "@/shared/api/api";
 import { fetchMe } from "@/features/auth/authApi";
 import { ORGANIZER, STAFF, type Account } from "@/features/auth/account";
-import type { Role } from "@/features/auth/roles";
+import type { Role, StaffRole } from "@/features/auth/roles";
 
 /**
  * Who is signed in, and therefore what they may open.
@@ -75,6 +75,8 @@ export function toAccount(account: {
   email: string;
   phone?: string;
   role: string;
+  staffRole?: StaffRole;
+  mustChangePassword?: boolean;
 }): Account {
   return {
     name: account.name,
@@ -87,5 +89,7 @@ export function toAccount(account: {
     // always shown a string, so an account without one shows an em dash.
     phone: account.phone ?? "—",
     role: account.role,
+    staffRole: account.staffRole,
+    mustChangePassword: account.mustChangePassword,
   };
 }

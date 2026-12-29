@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ProposalProvider } from "@/store/ProposalContext";
 import OrganizerAuth from "@/features/auth/OrganizerAuth";
 import StaffLogin from "@/features/auth/StaffLogin";
+import ForceChangePassword from "@/features/auth/ForceChangePassword";
 import NoAccess from "@/features/auth/NoAccess";
 import OrganizerPortal from "@/features/proposals/OrganizerPortal";
 import StaffPage from "@/features/staff/StaffPage";
@@ -144,8 +145,18 @@ function Gate({
     );
   }
 
+  if (session.account.mustChangePassword) {
+    return (
+      <ForceChangePassword
+        account={session.account}
+        onComplete={(updated) => onSignIn(session.role, updated)}
+        onSignOut={onSignOut}
+      />
+    );
+  }
+
   return portal === "staff" ? (
-    <StaffPage onSignOut={onSignOut} />
+    <StaffPage account={session.account} onSignOut={onSignOut} />
   ) : (
     <div className="h-full">
       <OrganizerPortal account={session.account} onSignOut={onSignOut} />

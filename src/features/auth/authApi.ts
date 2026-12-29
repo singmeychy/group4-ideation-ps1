@@ -122,26 +122,54 @@ export async function signInWithGoogle(
 /* ------------------------------------------------------------------- Staff */
 
 /**
- * The console: an address and a password, and no second factor.
- *
- * Most addresses have to be on the Grab work domain, but the server keeps a
- * short list of exceptions, so whether an address is allowed is its answer to
- * give and not something to pre-judge here.
+ * Step 1 of console sign-in: checks email + password and emails a 6-digit OTP.
+ * No tokens are issued until `verifyStaffOtp` confirms the code.
  */
-export async function signInStaff(
+export const signInStaff = (
   email: string,
   password: string,
+): Promise<{ otpRequired: true; email: string }> =>
+  api("/auth/staff/sign-in", {
+    method: "POST",
+    body: { email, password },
+    anonymous: true,
+  });
+
+/** Step 2 of console sign-in: verifies the emailed 6-digit OTP. */
+export async function verifyStaffOtp(
+  email: string,
+  code: string,
 ): Promise<Me["account"]> {
   return keep(
-    await api<SignInResponse>("/auth/staff/sign-in", {
+    await api<SignInResponse>("/auth/staff/verify-otp", {
       method: "POST",
-      body: { email, password },
+      body: { email, code },
       anonymous: true,
     }),
   );
 }
 
+/** Sends another 6-digit OTP for a console sign-in already in progress. */
+export const resendStaffOtp = (email: string): Promise<{ sent: true }> =>
+  api("/auth/staff/resend-otp", {
+    method: "POST",
+    body: { email },
+    anonymous: true,
+  });
+
 /* ------------------------------------------------------------------- Both */
+
+/** Replaces a temporary password with the user's own private password. */
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<Me["account"]> {
+  const res = await api<{ account: Me["account"] }>("/auth/change-password", {
+    method: "POST",
+    body: { currentPassword, newPassword },
+  });
+  return res.account;
+}
 
 /** The signed-in account, or null when the sign-in is no longer good. */
 export async function fetchMe(): Promise<Me | null> {

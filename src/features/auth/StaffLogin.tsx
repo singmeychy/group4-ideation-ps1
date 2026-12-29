@@ -1,9 +1,18 @@
 import { useState, type FormEvent } from "react";
 import Icon, { type IconName } from "@/shared/ui/Icon";
 import { Button } from "@/shared/ui/ui";
-import { DEMO_PASSWORD, STAFF, STAFF_DOMAIN } from "@/features/auth/account";
+import {
+  CODE_LENGTH,
+  DEMO_PASSWORD,
+  STAFF,
+  STAFF_DOMAIN,
+} from "@/features/auth/account";
 import type { Account } from "@/features/auth/account";
-import { signInStaff } from "@/features/auth/authApi";
+import {
+  resendStaffOtp,
+  signInStaff,
+  verifyStaffOtp,
+} from "@/features/auth/authApi";
 import { ApiError, isOffline } from "@/shared/api/api";
 import { inputClass } from "@/shared/ui/styles";
 import grabLogo from "@/assets/grab-logo.svg";
@@ -31,21 +40,20 @@ export default function StaffLogin({
 }: {
   onSignIn: (account: Account) => void;
 }) {
+  const [step, setStep] = useState<"credentials" | "otp">("credentials");
   // The address and password start filled with the seeded reviewer, so a demo
   // does not stall at the door.
   const [email, setEmail] = useState(STAFF.email);
   const [password, setPassword] = useState(DEMO_PASSWORD);
   const [showPassword, setShowPassword] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"signing-in" | "verifying" | "resending" | null>(
+    null,
+  );
 
-  /**
-   * Turns whatever went wrong into one sentence.
-   *
-   * The API's own messages are written for the person reading them, so they
-   * are shown as they are; only a dead server needs rewording, because
-   * "Failed to fetch" means nothing to a reviewer.
-   */
   function fail(err: unknown) {
     if (isOffline(err)) {
       setError("Cannot reach the server. Is the API running?");
@@ -59,11 +67,6 @@ export default function StaffLogin({
   async function submitSignIn(e: FormEvent) {
     e.preventDefault();
     const address = email.trim().toLowerCase();
-    // The address is not checked for a domain here any more. The console
-    // allows a short list of addresses outside the work domain so that people
-    // without a Grab mailbox can use it, and only the server holds that list
-    // — guessing at it here would turn an allowed address into an error the
-    // server would have accepted.
     if (!address.includes("@")) {
       setError("Enter the email address on your console account.");
       return;
@@ -74,14 +77,56 @@ export default function StaffLogin({
     }
 
     setError(null);
-    setBusy(true);
+    setNotice(null);
+    setBusy("signing-in");
     try {
-      onSignIn(await signInStaff(address, password));
+      const res = await signInStaff(address, password);
+      setPendingEmail(res.email);
+      setCode("");
+      setNotice("We sent a 6-digit verification code to your email.");
+      setStep("otp");
     } catch (err) {
       fail(err);
-      setBusy(false);
+    } finally {
+      setBusy(null);
     }
   }
+
+  async function submitOtp(e: FormEvent) {
+    e.preventDefault();
+    const digits = code.replace(/\D/g, "");
+    if (digits.length !== CODE_LENGTH) {
+      setError(`The code is ${CODE_LENGTH} digits.`);
+      return;
+    }
+
+    setError(null);
+    setNotice(null);
+    setBusy("verifying");
+    try {
+      onSignIn(await verifyStaffOtp(pendingEmail, digits));
+    } catch (err) {
+      fail(err);
+      setBusy(null);
+    }
+  }
+
+  async function handleResend() {
+    setError(null);
+    setNotice(null);
+    setBusy("resending");
+    try {
+      await resendStaffOtp(pendingEmail);
+      setCode("");
+      setNotice("A new 6-digit code has been sent to your email.");
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const working = busy !== null;
 
   return (
     <div className="h-full lg:grid lg:grid-cols-[1.08fr_1fr]">
@@ -105,56 +150,138 @@ export default function StaffLogin({
               </span>
             </div>
 
-            <h1 className="text-[22px] font-semibold tracking-tight text-ink sm:text-[24px]">
-              Sign in to console
-            </h1>
-            <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-3">
-              Access internal proposal reviews, offers, and agreements.
-            </p>
+            {step === "otp" ? (
+              <>
+                <h1 className="text-[22px] font-semibold tracking-tight text-ink sm:text-[24px]">
+                  Verify your sign-in
+                </h1>
+                <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-3">
+                  Enter the {CODE_LENGTH}-digit OTP sent to{" "}
+                  <span className="break-all font-medium text-ink-2">
+                    {pendingEmail}
+                  </span>
+                  .
+                </p>
 
-            <form onSubmit={submitSignIn} className="mt-5 space-y-3">
-              <Field label="Email" icon="mail">
-                <input
-                  type="email"
-                  value={email}
-                  autoComplete="username"
-                  placeholder={`you@${STAFF_DOMAIN}`}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setError(null);
-                  }}
-                  className={cn(inputClass, "pl-9")}
-                />
-              </Field>
+                <form onSubmit={submitOtp} className="mt-5 space-y-3">
+                  <input
+                    value={code}
+                    inputMode="numeric"
+                    maxLength={CODE_LENGTH}
+                    autoFocus
+                    autoComplete="one-time-code"
+                    aria-label={`${CODE_LENGTH}-digit verification code`}
+                    placeholder={"0".repeat(CODE_LENGTH)}
+                    onChange={(e) => {
+                      setCode(e.target.value.replace(/\D/g, ""));
+                      setError(null);
+                    }}
+                    className={cn(
+                      inputClass,
+                      "tnum py-3 text-center text-[22px] tracking-[0.4em]",
+                    )}
+                  />
 
-              <Field label="Password" icon="lock">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  autoComplete="current-password"
-                  placeholder="••••••••"
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    setError(null);
-                  }}
-                  className={cn(inputClass, "pl-9 pr-10")}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-ink-4 transition-colors hover:bg-canvas hover:text-ink-2"
-                >
-                  <Icon name={showPassword ? "eye-off" : "eye"} size={15} />
-                </button>
-              </Field>
+                  {notice && (
+                    <p
+                      role="status"
+                      className="flex items-start gap-1.5 rounded-lg bg-brand-soft px-2.5 py-2 text-[12px] leading-snug text-brand-dark"
+                    >
+                      <Icon name="check" size={13} className="mt-px shrink-0" />
+                      {notice}
+                    </p>
+                  )}
+                  <ErrorNote error={error} />
 
-              <ErrorNote error={error} />
+                  <Button type="submit" block size="lg" disabled={working}>
+                    {busy === "verifying" ? "Verifying…" : "Verify & sign in"}
+                  </Button>
 
-              <Button type="submit" block size="lg" disabled={busy}>
-                {busy ? "Signing in…" : "Sign in"}
-              </Button>
-            </form>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    block
+                    size="sm"
+                    disabled={working}
+                    onClick={handleResend}
+                  >
+                    {busy === "resending" ? "Sending…" : "Send another code"}
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    block
+                    size="sm"
+                    icon="arrow-left"
+                    disabled={working}
+                    onClick={() => {
+                      setStep("credentials");
+                      setCode("");
+                      setError(null);
+                      setNotice(null);
+                    }}
+                  >
+                    Back to sign in
+                  </Button>
+                </form>
+              </>
+            ) : (
+              <>
+                <h1 className="text-[22px] font-semibold tracking-tight text-ink sm:text-[24px]">
+                  Sign in to console
+                </h1>
+                <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-3">
+                  Access internal proposal reviews, offers, and agreements.
+                </p>
+
+                <form onSubmit={submitSignIn} className="mt-5 space-y-3">
+                  <Field label="Email" icon="mail">
+                    <input
+                      type="email"
+                      value={email}
+                      autoComplete="username"
+                      placeholder={`you@${STAFF_DOMAIN}`}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        setError(null);
+                      }}
+                      className={cn(inputClass, "pl-9")}
+                    />
+                  </Field>
+
+                  <Field label="Password" icon="lock">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      value={password}
+                      autoComplete="current-password"
+                      placeholder="••••••••"
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        setError(null);
+                      }}
+                      className={cn(inputClass, "pl-9 pr-10")}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={
+                        showPassword ? "Hide password" : "Show password"
+                      }
+                      className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-ink-4 transition-colors hover:bg-canvas hover:text-ink-2"
+                    >
+                      <Icon name={showPassword ? "eye-off" : "eye"} size={15} />
+                    </button>
+                  </Field>
+
+                  <ErrorNote error={error} />
+
+                  <Button type="submit" block size="lg" disabled={working}>
+                    {busy === "signing-in" ? "Sending code…" : "Continue"}
+                  </Button>
+                </form>
+              </>
+            )}
 
             <p className="mt-6 flex items-start gap-2 border-t border-line pt-4 text-[11.5px] leading-snug text-ink-4">
               <Icon

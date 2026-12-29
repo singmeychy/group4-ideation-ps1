@@ -265,7 +265,7 @@ interface ProposalContextValue extends State {
   markDeckRead: (id: string) => Promise<void>;
   setScores: (id: string, scores: Scores) => Promise<void>;
   declineProposal: (id: string) => Promise<void>;
-  sendOffer: (id: string, terms: OfferTerms, message: string) => Promise<void>;
+  sendOffer: (id: string, terms: OfferTerms, message: string, guests: number) => Promise<void>;
   acceptOffer: (id: string) => Promise<void>;
   counterOffer: (id: string, changes: string[], message: string) => Promise<void>;
   approveOffer: (id: string) => Promise<void>;
@@ -277,6 +277,8 @@ interface ProposalContextValue extends State {
   /** `anyway` accepts a report that names another event. */
   uploadReport: (id: string, file: File, anyway: boolean) => Promise<void>;
   updateScoring: (scoring: ScoringConfig) => Promise<void>;
+  /** Whether the proposals have arrived once. Until then an empty list means nothing. */
+  loadState: "loading" | "failed" | "ready";
   /** The last sync failed, so threads may be behind. */
   syncFailed: boolean;
   dispatch: Dispatch<Action>;

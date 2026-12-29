@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Sign, ValueEstimate } from "@/shared/domain/valuation";
 import type { CashForecastOk, ForecastOk } from "@/features/scoring/forecast";
+import type { ForecastUpdate } from "@/features/scoring/offerBasis";
 import { PARTNER_KINDS, SEGMENT_LABELS } from "@/shared/domain/partner";
 import { dealUseRate } from "@/data/pastDeals";
 import type { OfferTerms } from "@/types/proposal";
@@ -348,5 +349,40 @@ export function ValueEstimateCard({
       </div>
 
     </Card>
+  );
+}
+
+/** New event data, or another reviewer's guest count, changed the forecast. Nothing moves until it is taken. */
+export function ForecastChanged({
+  update,
+  guests,
+  onTake,
+}: {
+  update: ForecastUpdate;
+  /** The guest count the figures on the screen are for. */
+  guests: number;
+  onTake: (take: ForecastUpdate["take"]) => void;
+}) {
+  const { was, now } = update;
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-info-line bg-info-soft p-3.5 text-[13px] text-ink-2"
+    >
+      <Icon name="refresh" size={14} className="shrink-0 text-info" />
+      <p className="tnum min-w-0 flex-1">
+        <span className="font-medium text-info">
+          {update.guests !== guests
+            ? `Another reviewer set the guests to ${update.guests.toLocaleString()}. `
+            : "The past event data changed. "}
+        </span>
+        {was !== now
+          ? `The suggested budget is now ${usd(now)}, it was ${usd(was)}.`
+          : "The forecast behind this offer is different now."}
+      </p>
+      <Button size="sm" variant="secondary" onClick={() => onTake(update.take)}>
+        Update
+      </Button>
+    </div>
   );
 }

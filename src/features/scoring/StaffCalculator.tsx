@@ -1,13 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useProposals } from "@/store/proposalStore";
 import type { OfferTerms, Proposal, ProposalStatus } from "@/types/proposal";
 import { useOfferBasis, type OfferBasis } from "@/features/scoring/offerBasis";
-import { costLabel, offerLabel, pickedAsks } from "@/shared/domain/scheme";
+import { costLabel, offerLabel, pickedAsks, termsOf } from "@/shared/domain/scheme";
 import { PARTNER_KINDS, askById, guestLabel, proposalRef, type CounterAsk } from "@/shared/domain/partner";
 import { inReview, staffStatus } from "@/shared/domain/status";
 import { countdown, daysUntil, eventOver, formatDates, formatDay } from "@/shared/format/dates";
 import { OfferEditor } from "@/features/offers/OfferEditor";
-import { BudgetCard } from "@/features/scoring/AiReview";
+import { BudgetCard, ForecastChanged } from "@/features/scoring/AiReview";
 import Icon from "@/shared/ui/Icon";
 import { Badge, Button, Card } from "@/shared/ui/ui";
 import { cn } from "@/shared/ui/cn";
@@ -285,7 +285,7 @@ interface CalculatorProps {
 
 /** The builder starts from the forecast, so it waits for it. */
 function Calculator(props: CalculatorProps) {
-  const basis = useOfferBasis(props.proposal);
+  const basis = useOfferBasis(props.proposal, { terms: props.saved });
   return basis.loading ? (
     <Card className="p-5 text-[13px] text-ink-3">Working out the forecast…</Card>
   ) : (
@@ -296,18 +296,16 @@ function Calculator(props: CalculatorProps) {
 function Builder({ proposal, saved, onSave, basis }: CalculatorProps & { basis: OfferBasis }) {
   const reviewing = inReview(proposal.status);
 
-  // Starts from what was set here before, else the last offer on the table
-  // (a countered proposal), else the AI's recommendation.
-  const [terms, setLocal] = useState<OfferTerms>(() => {
-    if (saved) return saved;
-    if (proposal.offer) {
-      const { value, scheme, asks, inKind } = proposal.offer;
-      return { value, scheme, asks, inKind };
-    }
-    return basis.terms;
-  });
+  // What was set here before, else the last offer on the table (a countered
+  // proposal), else the AI's recommendation, which follows the forecast.
+  const [local, setLocal] = useState(saved);
+  const prior = proposal.offer && termsOf(proposal.offer);
+  const terms = local ?? prior ?? basis.terms;
   // Only an open review has an offer still to send.
   const latest = useRef(terms);
+  useEffect(() => {
+    latest.current = terms;
+  });
   const setTerms = (next: OfferTerms) => {
     latest.current = next;
     setLocal(next);
@@ -340,6 +338,17 @@ function Builder({ proposal, saved, onSave, basis }: CalculatorProps & { basis: 
   return (
     <div className="grid gap-4">
       <div className="min-w-0 space-y-4">
+          {basis.update && (
+            <ForecastChanged
+              update={basis.update}
+              guests={basis.guests}
+              onTake={(take) => {
+                asked.current += 1;
+                const next = take(local ?? prior);
+                if (next) setTerms(next);
+              }}
+            />
+          )}
           <BudgetCard
             terms={terms}
             suggested={basis.suggested(terms.scheme.discountId)}

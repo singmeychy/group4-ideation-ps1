@@ -494,3 +494,12 @@ export function Avatar({
     </span>
   );
 }
+
+/** In place of a list that has not arrived yet, so it does not look empty. */
+export function LoadingCard({ failed }: { failed: boolean }) {
+  return (
+    <Card className="p-8 text-center text-[13px] text-ink-3">
+      {failed ? "Could not reach the server. Trying again…" : "Loading…"}
+    </Card>
+  );
+}

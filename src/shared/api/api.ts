@@ -28,11 +28,15 @@ export class ApiError extends Error {
    */
   code?: string;
 
-  constructor(status: number, message: string, code?: string) {
+  /** What a refused PDF left out, when the API lists it. */
+  missing: string[];
+
+  constructor(status: number, message: string, code?: string, missing: string[] = []) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.missing = missing;
   }
 }
 
@@ -120,8 +124,8 @@ async function refreshTokens(): Promise<boolean> {
   }
   // The server is struggling, which says nothing about the session.
   if (!res.ok) {
-    const { message, code } = await failureFrom(res);
-    throw new ApiError(res.status, message, code);
+    const { message, code, missing } = await failureFrom(res);
+    throw new ApiError(res.status, message, code, missing);
   }
 
   const grant = (await res.json()) as TokenGrant;
@@ -197,8 +201,8 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   }
 
   if (!res.ok) {
-    const { message, code } = await failureFrom(res);
-    throw new ApiError(res.status, message, code);
+    const { message, code, missing } = await failureFrom(res);
+    throw new ApiError(res.status, message, code, missing);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -212,8 +216,8 @@ export async function apiBlob(path: string): Promise<Blob> {
     if (recovered) res = await send(path, { method: "GET" });
   }
   if (!res.ok) {
-    const { message, code } = await failureFrom(res);
-    throw new ApiError(res.status, message, code);
+    const { message, code, missing } = await failureFrom(res);
+    throw new ApiError(res.status, message, code, missing);
   }
   return res.blob();
 }
@@ -229,19 +233,21 @@ export async function apiBlob(path: string): Promise<Blob> {
  */
 async function failureFrom(
   res: Response,
-): Promise<{ message: string; code?: string }> {
+): Promise<{ message: string; code?: string; missing?: string[] }> {
   let code: string | undefined;
+  let missing: string[] | undefined;
   try {
-    const body = (await res.json()) as { message?: unknown; error?: unknown };
+    const body = (await res.json()) as { message?: unknown; error?: unknown; missing?: string[] };
     const { message, error } = body;
+    if (Array.isArray(body.missing)) missing = body.missing;
     if (typeof error === "string" && /^[A-Z][A-Z0-9_]+$/.test(error)) {
       code = error;
     }
     // A 429 with a code of our own (AI_BUSY, AI_LIMIT) says what to do and
     // when; the throttler's own 429 does not, so that one is replaced below.
     if (res.status === 429 && !code) return { message: TOO_MANY };
-    if (Array.isArray(message)) return { message: message.join(" "), code };
-    if (typeof message === "string" && message) return { message, code };
+    if (Array.isArray(message)) return { message: message.join(" "), code, missing };
+    if (typeof message === "string" && message) return { message, code, missing };
   } catch {
     // Not JSON.
   }
@@ -269,3 +275,6 @@ const TOO_MANY = "Too many attempts. Wait a few minutes and try again.";
 export const isOffline = (err: unknown): boolean =>
   err instanceof TypeError ||
   (err instanceof Error && err.name === "TypeError");
+
+/** A path on the API, which needs the sign-in to open. */
+export const isServerFile = (url?: string) => !!url?.startsWith("/proposals/");

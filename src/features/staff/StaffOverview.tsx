@@ -1,8 +1,8 @@
 import { useProposals } from "@/store/proposalStore";
 import type { Proposal } from "@/types/proposal";
-import { meritValue } from "@/shared/domain/valuation";
+import { useOfferBasis } from "@/features/scoring/offerBasis";
 import { inReview, queueStage, staffStatus } from "@/shared/domain/status";
-import { PARTNER_KINDS } from "@/shared/domain/partner";
+import { PARTNER_KINDS, guestLabel } from "@/shared/domain/partner";
 import { countdown, daysUntil, eventOver } from "@/shared/format/dates";
 import { usd } from "@/shared/domain/promo";
 import Icon, { type IconName } from "@/shared/ui/Icon";
@@ -36,7 +36,7 @@ const PIPELINE: { label: string; match: Match; steps: { label: string; match: Ma
 ];
 
 export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) {
-  const { proposals, pastDeals, scoring } = useProposals();
+  const { proposals } = useProposals();
 
   const review = proposals.filter((p) => inReview(p.status));
   const offers = proposals.filter((p) => p.status === "offer_sent");
@@ -156,7 +156,6 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
             <Card className="divide-y divide-line">
               {queue.map((p) => {
                 const when = countdown(p.date, p.endDate);
-                const est = p.scores ? meritValue(p, pastDeals, scoring) : null;
                 return (
                   <button
                     key={p.id}
@@ -164,12 +163,12 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
                     className="flex w-full items-center gap-3 p-3.5 text-left transition-colors hover:bg-canvas"
                   >
                     <span className="tnum grid h-10 min-w-[58px] shrink-0 place-items-center rounded-xl bg-muted-soft px-2 text-[13px] font-medium text-ink-2">
-                      {est ? usd(est.mid) : "…"}
+                      <Budget proposal={p} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-medium text-ink">{p.eventName}</span>
                       <span className="block truncate text-[12px] text-ink-3">
-                        {PARTNER_KINDS[p.partnerKind].short} · {p.audienceSize.toLocaleString()} guests
+                        {PARTNER_KINDS[p.partnerKind].short} · {guestLabel(p.audienceSize)} guests
                       </span>
                     </span>
                     <Badge tone={staffStatus[p.status].tone}>{staffStatus[p.status].label}</Badge>
@@ -191,4 +190,11 @@ export default function StaffOverview({ onOpenProposal, onOpenSection }: Props) 
       </div>
     </div>
   );
+}
+
+/** The suggested budget, or a dash when there is nothing to base one on. */
+function Budget({ proposal }: { proposal: Proposal }) {
+  const basis = useOfferBasis(proposal);
+  if (basis.loading) return "…";
+  return basis.terms.value > 0 ? usd(basis.terms.value) : "—";
 }

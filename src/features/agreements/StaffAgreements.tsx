@@ -1,15 +1,13 @@
 import { useState } from "react";
-import { dealFromResults, useProposals } from "@/store/proposalStore";
-import { readReportApi } from "@/features/proposals/proposalsApi";
-import { isOffline } from "@/shared/api/api";
-import type { Proposal } from "@/types/proposal";
+import { useProposals } from "@/store/proposalStore";
+import { ApiError, isOffline } from "@/shared/api/api";
+import type { Proposal, ReportRow } from "@/types/proposal";
 import { staffStatus } from "@/shared/domain/status";
 import { eventOver, formatDay } from "@/shared/format/dates";
-import { dealUseRate } from "@/data/pastDeals";
 import AgreementView, { SignedBadge } from "@/features/agreements/AgreementView";
+import FileLink from "@/shared/ui/FileLink";
 import Icon from "@/shared/ui/Icon";
-import { Badge, Button, Card, EmptyState, FieldLabel, SectionTitle } from "@/shared/ui/ui";
-import { inputClass } from "@/shared/ui/styles";
+import { Badge, Button, Card, EmptyState, SectionTitle } from "@/shared/ui/ui";
 import { cn } from "@/shared/ui/cn";
 
 const ORDER: Proposal["status"][] = ["approved", "agreement_sent", "signed"];
@@ -17,7 +15,7 @@ const ORDER: Proposal["status"][] = ["approved", "agreement_sent", "signed"];
 /**
  * Agreements, drafted by the AI from one standard template once an offer is
  * approved. Staff edit, mark it reviewed, then send it; the organizer signs
- * in the portal. After the event, staff can record what actually happened.
+ * in the portal. After the event, staff upload Grab's redemption report.
  */
 export default function StaffAgreements({
   selectedId,
@@ -91,13 +89,30 @@ export default function StaffAgreements({
 /* --------------------------------------------------------- AgreementPanel */
 
 function AgreementPanel({ proposal: p, onBack }: { proposal: Proposal; onBack: () => void }) {
-  const { dispatch, markAgreementReviewed, sendAgreement } = useProposals();
+  const { uploadAgreement, sendAgreement } = useProposals();
+  const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const agreement = p.agreement!;
   const editable = p.status === "approved";
   const file = agreement.file;
-  const canSend = (!!file || agreement.sections.length > 0) && !sending;
+  const canSend = (!!file || agreement.sections.length > 0) && !sending && !uploading;
+
+  async function handleFile(f: File) {
+    setUploading(true);
+    setError("");
+    try {
+      await uploadAgreement(p.id, f);
+    } catch (err) {
+      setError(
+        isOffline(err) || !(err instanceof Error)
+          ? "Could not reach the server. The agreement was not uploaded."
+          : err.message
+      );
+    } finally {
+      setUploading(false);
+    }
+  }
 
   async function handleSend() {
     if (!canSend) return;
@@ -145,7 +160,7 @@ function AgreementPanel({ proposal: p, onBack }: { proposal: Proposal; onBack: (
                 <Icon name={file ? "check-circle" : "upload"} size={22} />
               </span>
               <span className="text-[14px] font-medium text-ink">
-                {file ? file.name : "Upload a custom agreement PDF (optional)"}
+                {uploading ? "Uploading…" : file ? file.name : "Upload a custom agreement PDF (optional)"}
               </span>
               <span className="mt-1 inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white">
                 {file ? "Change file" : "Browse"}
@@ -154,16 +169,10 @@ function AgreementPanel({ proposal: p, onBack }: { proposal: Proposal; onBack: (
                 type="file"
                 accept=".pdf"
                 className="hidden"
+                disabled={uploading}
                 onChange={(e) => {
                   const f = e.target.files?.[0];
-                  if (f) {
-                    dispatch({
-                      type: "attachAgreement",
-                      id: p.id,
-                      file: { name: f.name, size: f.size, url: URL.createObjectURL(f) },
-                    });
-                    void markAgreementReviewed(p.id).catch(() => undefined);
-                  }
+                  if (f) void handleFile(f);
                   e.target.value = "";
                 }}
               />
@@ -201,181 +210,205 @@ function AgreementPanel({ proposal: p, onBack }: { proposal: Proposal; onBack: (
               </div>
             </div>
             {file?.url && (
-              <a
-                href={file.url}
-                target="_blank"
-                rel="noreferrer"
+              <FileLink
+                url={file.url}
                 className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-medium text-white transition-colors hover:bg-brand-dark"
               >
                 <Icon name="external" size={15} />
                 Open
-              </a>
+              </FileLink>
             )}
           </Card>
-          {p.status === "signed" && <ResultsCard proposal={p} />}
+          {p.status === "signed" && !!p.offer?.scheme.codes && <ReportCard proposal={p} />}
         </>
       )}
     </div>
   );
 }
 
-/* ------------------------------------------------------------ ResultsCard */
+/* ------------------------------------------------------------- ReportCard */
 
 /**
- * What actually happened. Optional and manual: staff type the numbers or
- * "upload" a report. Saved results join the past deals, so the next estimate
- * for a similar event learns from this one.
+ * What the codes really did, read from Grab's redemption report. Every code
+ * type in it becomes a past event the next forecasts learn from.
  */
-function ResultsCard({ proposal: p }: { proposal: Proposal }) {
-  const { saveResults } = useProposals();
-  const over = eventOver(p.date, p.endDate);
-  const [attendance, setAttendance] = useState(p.results ? String(p.results.attendance) : "");
-  const [codesUsed, setCodesUsed] = useState(p.results ? String(p.results.codesUsed) : "");
-  const [newUsers, setNewUsers] = useState(p.results ? String(p.results.newUsers) : "");
-  const [totalDiscountCost, setTotalDiscountCost] = useState<number | undefined>(
-    p.results?.totalDiscountCost
-  );
-  const [reading, setReading] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+function ReportCard({ proposal: p }: { proposal: Proposal }) {
+  const { uploadReport } = useProposals();
+  const [reading, setReading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  /** A report that names another event, until someone says it is the right one. */
+  const [doubt, setDoubt] = useState<File | null>(null);
+  const report = p.results?.report;
 
-  async function handleUploadReport(file: File) {
-    setError("");
-    setReading(file.name);
-    try {
-      const report = await readReportApi(p.id, file);
-      if (report.totals.claimed !== null) setCodesUsed(String(report.totals.claimed));
-      if (report.newRiders !== null) setNewUsers(String(report.newRiders));
-      if (report.totals.totalDiscountCost !== null) {
-        setTotalDiscountCost(report.totals.totalDiscountCost);
-      }
-    } catch (err) {
-      setError(
-        isOffline(err) || !(err instanceof Error)
-          ? "Could not reach the server to read the report."
-          : err.message
-      );
-    } finally {
-      setReading(null);
-    }
-  }
-
-  async function handleSave() {
-    if (saving || !!reading) return;
-    setSaving(true);
-    setError("");
-    try {
-      await saveResults(p.id, {
-        ...values,
-        ...(totalDiscountCost !== undefined ? { totalDiscountCost } : {}),
-      });
-    } catch (err) {
-      setError(
-        isOffline(err) || !(err instanceof Error)
-          ? "Could not reach the server. Results were not saved."
-          : err.message
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (!over) {
+  if (!eventOver(p.date, p.endDate)) {
     return (
       <Card className="p-3.5 text-[13px] text-ink-3">
         <p className="flex items-center gap-1.5">
           <Icon name="calendar" size={14} className="shrink-0 text-ink-4" />
-          Results can be added after the event.
+          The redemption report can be uploaded after the event.
         </p>
       </Card>
     );
   }
 
-  const values = {
-    attendance: Number(attendance) || 0,
-    codesUsed: Number(codesUsed) || 0,
-    newUsers: Number(newUsers) || 0,
-  };
-  const valid = values.attendance > 0 || values.codesUsed > 0;
-  const preview = dealFromResults(p, values);
-  const rate = dealUseRate(preview);
+  async function upload(file: File, anyway = false) {
+    setError(null);
+    setDoubt(null);
+    if (!/\.pdf$/i.test(file.name)) return setError("The report has to be a PDF.");
+    setReading(true);
+    try {
+      await uploadReport(p.id, file, anyway);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+      if (err instanceof ApiError && err.code === "OTHER_EVENT") setDoubt(file);
+    } finally {
+      setReading(false);
+    }
+  }
+
+  const picker = (
+    <input
+      type="file"
+      accept=".pdf"
+      className="hidden"
+      disabled={reading}
+      onChange={(e) => {
+        const f = e.target.files?.[0];
+        if (f) void upload(f);
+        e.target.value = "";
+      }}
+    />
+  );
 
   return (
     <Card className="p-4">
-      <div className="mb-1 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <Icon name="chart" size={15} className="shrink-0 text-ink-4" />
-        <h4 className="text-[13px] font-medium text-ink">Results</h4>
-        <span className="rounded-full bg-muted-soft px-2 py-0.5 text-[11px] font-medium text-ink-3">
-          Optional
-        </span>
-        {p.results && (
-          <span className="ml-auto text-[11px] text-ink-4">Saved {formatDay(p.results.enteredAt)}</span>
+        <h4 className="text-[13px] font-medium text-ink">Redemption report</h4>
+        {report && (
+          <span className="ml-auto text-[11px] text-ink-4">
+            Saved {formatDay(p.results!.enteredAt)}
+          </span>
         )}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        {[
-          { label: "Attendance", value: attendance, set: setAttendance },
-          { label: "Codes used", value: codesUsed, set: setCodesUsed },
-          { label: "New Grab users", value: newUsers, set: setNewUsers },
-        ].map((f) => (
-          <FieldLabel key={f.label} label={f.label}>
-            <input
-              inputMode="numeric"
-              value={reading ? "" : f.value}
-              placeholder={reading ? "Reading…" : "0"}
-              disabled={!!reading}
-              onChange={(e) => f.set(e.target.value.replace(/[^0-9]/g, ""))}
-              className={cn(inputClass, "tnum")}
-            />
-          </FieldLabel>
-        ))}
-      </div>
-
-      {valid && rate !== null && (
-        <p className="mt-2 text-[12px] text-ink-3">
-          {Math.round(rate * 100)}% of {preview.scheme.codes.toLocaleString()} codes used
-          {p.offer && ` · the offer expected ${Math.round(p.offer.scheme.useRate * 100)}%`}
-        </p>
+      {report ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Icon name="file" size={15} className="shrink-0 text-ink-4" />
+            <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{report.name}</span>
+            {report.url && (
+              <FileLink url={report.url} className={SMALL_BUTTON}>
+                <Icon name="external" size={15} />
+                Open
+              </FileLink>
+            )}
+            <label className={cn(SMALL_BUTTON, "cursor-pointer", reading && "opacity-60")}>
+              <Icon name="upload" size={15} />
+              {reading ? "Reading the report…" : "Replace"}
+              {picker}
+            </label>
+          </div>
+          <ReportTable proposal={p} rows={report.rows} />
+        </>
+      ) : (
+        <label
+          className={cn(
+            "flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-line px-4 py-8 text-center transition-colors",
+            !reading && "cursor-pointer hover:border-brand-line hover:bg-brand-soft/40"
+          )}
+        >
+          <span className="grid h-12 w-12 place-items-center rounded-full bg-surface text-brand shadow-soft">
+            <Icon name="upload" size={22} />
+          </span>
+          <span className="text-[14px] font-medium text-ink">
+            {reading ? "Reading the report…" : "Upload the redemption report PDF"}
+          </span>
+          {!reading && (
+            <span className="mt-1 inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white">
+              Browse
+            </span>
+          )}
+          {picker}
+        </label>
       )}
 
       {error && (
-        <p role="alert" className="mt-2.5 flex items-center gap-1.5 text-[12px] text-warn">
-          <Icon name="info" size={12} className="shrink-0" />
-          {error}
+        <div
+          role="alert"
+          className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-danger-soft px-3 py-2 text-[12.5px] text-danger"
+        >
+          <Icon name="info" size={14} className="shrink-0" />
+          <span className="min-w-0 flex-1">{error} Nothing was saved.</span>
+          {doubt && (
+            <Button size="sm" variant="ghost" onClick={() => void upload(doubt, true)}>
+              Use it anyway
+            </Button>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+const SMALL_BUTTON =
+  "inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-[13px] font-medium text-ink transition-colors hover:border-ink-4";
+
+const dollars = (n: number, digits = 0) =>
+  `$${n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+
+function ReportTable({ proposal: p, rows }: { proposal: Proposal; rows: ReportRow[] }) {
+  const scheme = p.offer?.scheme;
+  /** What the offer was expected to cost, for the one code type it was for. */
+  const forecast = (r: ReportRow) =>
+    scheme && r.discountId === scheme.discountId && scheme.useRate > 0 && scheme.avgDiscount
+      ? dollars(scheme.codes * scheme.useRate * scheme.avgDiscount)
+      : "Not forecast";
+  const unused = rows.filter((r) => !r.discountId || r.claimed === 0);
+
+  return (
+    <>
+      <div className="mt-3 overflow-x-auto">
+        <table className="tnum w-full min-w-[34rem] text-right text-[13px] text-ink">
+          <thead>
+            <tr className="border-b border-line text-[11.5px] text-ink-3">
+              {["Code type", "Claimed", "Use rate", "Avg discount", "Forecast cost", "Actual cost"].map(
+                (h) => (
+                  <th key={h} className="py-2 pl-3 font-medium first:pl-0 first:text-left">
+                    {h}
+                  </th>
+                )
+              )}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.map((r) => (
+              <tr key={r.label}>
+                <td className="py-2.5 text-left">{r.label}</td>
+                <td className="py-2.5 pl-3">
+                  {r.claimed.toLocaleString()} of {r.issued.toLocaleString()}
+                </td>
+                <td className="py-2.5 pl-3">{Math.round((r.claimed / r.issued) * 100)}%</td>
+                <td className="py-2.5 pl-3">
+                  {r.claimed > 0 ? dollars(r.cost / r.claimed, 2) : "—"}
+                </td>
+                <td className="py-2.5 pl-3 text-ink-3">{forecast(r)}</td>
+                <td className="py-2.5 pl-3 font-medium">{dollars(r.cost)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {p.results?.newUsers !== undefined && (
+        <p className="mt-2 text-[12.5px] text-ink-2">
+          New riders: <span className="tnum">{p.results.newUsers.toLocaleString()}</span>
         </p>
       )}
-
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          icon="check"
-          disabled={!valid || !!reading || saving}
-          onClick={() => void handleSave()}
-        >
-          {saving ? "Saving…" : p.results ? "Update results" : "Save results"}
-        </Button>
-        <label
-          className={cn(
-            "inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface px-3 text-[13px] font-medium text-ink transition-colors hover:border-ink-4",
-            reading && "pointer-events-none opacity-60"
-          )}
-        >
-          <Icon name="upload" size={15} />
-          {reading ? `Reading ${reading}…` : "Upload report"}
-          <input
-            type="file"
-            accept=".pdf"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void handleUploadReport(f);
-              e.target.value = "";
-            }}
-          />
-        </label>
-      </div>
-
-    </Card>
+      {unused.length > 0 && (
+        <p className="mt-2 text-[12.5px] text-ink-2">
+          Not used in forecasts: {unused.map((r) => r.label).join("; ")}
+        </p>
+      )}
+    </>
   );
 }

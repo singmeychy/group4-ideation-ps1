@@ -12,7 +12,7 @@ test("cash plus in-kind does not invent codes", () => {
   assert.deepEqual(ids, ["cash", "other"]);
   const r = supportRequest(ids, "3000", "200", "");
   assert.equal(r.codesNeeded, 0);
-  assert.equal(r.keyAsk, "Cash sponsorship: $3000, Something else");
+  assert.equal(r.keyAsk, "Cash sponsorship: $3,000, Something else");
 });
 test("mixed request preserves exact extracted amounts until unticked", () => {
   const ids = askIdsFor({
@@ -37,5 +37,5 @@ test("pickup uses Details and promo needs no extra checkbox", () => {
   const base = {keyAsk: null, cashNeeded: null, codesNeeded: null};
   assert.deepEqual(askIdsFor({...base, supportTypes: ["pickup"]}), ["other"]);
   assert.deepEqual(askIdsFor({...base, supportTypes: ["in_kind", "promo_codes"]}), ["prizes"]);
-  assert.equal(supportRequest(["cash"], "3000", "200", "").keyAsk, "Cash sponsorship: $3000");
+  assert.equal(supportRequest(["cash"], "3000", "200", "").keyAsk, "Cash sponsorship: $3,000");
 });

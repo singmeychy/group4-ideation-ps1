@@ -17,7 +17,7 @@ export interface PastDeal {
   valueGiven: number;
   scheme: { discountId: string; codes: number };
   /** Optional — not every partner reported back. */
-  results?: { codesUsed: number; newUsers: number; attendance: number };
+  results?: { codesUsed: number; newUsers?: number; attendance?: number };
   /** Added from a signed deal's results rather than seeded. */
   fromPortal?: boolean;
 }

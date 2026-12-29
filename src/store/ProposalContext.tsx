@@ -10,7 +10,6 @@ import {
   generateAgreementApi,
   markAgreementReviewedApi,
   markDeckReadApi,
-  saveResultsApi,
   sendAgreementApi,
   sendBackOfferApi,
   sendOfferApi,
@@ -18,12 +17,17 @@ import {
   signAgreementApi,
   startReviewApi,
   submitForApprovalApi,
+  uploadAgreementApi,
+  uploadReportApi,
 } from "@/features/proposals/proposalsApi";
 import { fetchPastDeals, fetchScoring, saveScoring } from "@/features/scoring/scoringApi";
+import { clearDrafts } from "@/features/offers/aiDraft";
+import { clearForecasts } from "@/features/scoring/forecast";
+import { clearGuestCounts } from "@/features/scoring/offerBasis";
 import type { Role } from "@/features/auth/roles";
 import { DEFAULT_SCORING, type ScoringConfig } from "@/shared/domain/scoring";
 import type { Sender } from "@/types/message";
-import type { OfferTerms, Results, Scores } from "@/types/proposal";
+import type { OfferTerms, Scores } from "@/types/proposal";
 
 /**
  * How often an open tab asks for news. The API allows 120 requests a minute
@@ -107,6 +111,9 @@ export function ProposalProvider({ role, children }: Props) {
       clearInterval(messageTimer);
       clearInterval(proposalTimer);
       document.removeEventListener("visibilitychange", syncAll);
+      clearForecasts();
+      clearDrafts();
+      clearGuestCounts();
       dispatch({ type: "signedOut" });
     };
   }, [role]);
@@ -200,8 +207,15 @@ export function ProposalProvider({ role, children }: Props) {
     dispatch({ type: "receiveProposals", proposals: [updated] });
   }, []);
 
-  const saveResults = useCallback(async (id: string, results: Omit<Results, "enteredAt">) => {
-    const updated = await saveResultsApi(id, results);
+  const uploadAgreement = useCallback(async (id: string, file: File) => {
+    const updated = await uploadAgreementApi(id, file);
+    dispatch({ type: "receiveProposals", proposals: [updated] });
+  }, []);
+
+  const uploadReport = useCallback(async (id: string, file: File, anyway: boolean) => {
+    const updated = await uploadReportApi(id, file, anyway);
+    // Its codes are now past events, so every forecast may change.
+    clearForecasts();
     dispatch({ type: "receiveProposals", proposals: [updated] });
     void fetchPastDeals()
       .then((pastDeals) => dispatch({ type: "receivePastDeals", pastDeals }))
@@ -231,7 +245,8 @@ export function ProposalProvider({ role, children }: Props) {
         markAgreementReviewed,
         sendAgreement,
         signAgreement,
-        saveResults,
+        uploadAgreement,
+        uploadReport,
         updateScoring,
         syncFailed,
       }}

@@ -1,5 +1,6 @@
 import type { Agreement, Proposal } from "@/types/proposal";
 import { formatDates, formatDay } from "@/shared/format/dates";
+import FileLink from "@/shared/ui/FileLink";
 import Icon from "@/shared/ui/Icon";
 import { Badge } from "@/shared/ui/ui";
 
@@ -35,15 +36,13 @@ export default function AgreementView({
             {agreement.file.name}
           </p>
           {agreement.file.url && (
-            <a
-              href={agreement.file.url}
-              target="_blank"
-              rel="noreferrer"
+            <FileLink
+              url={agreement.file.url}
               className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-brand px-3 text-[13px] font-medium text-white transition-colors hover:bg-brand-dark"
             >
               <Icon name="external" size={15} />
               Open
-            </a>
+            </FileLink>
           )}
         </div>
       ) : (

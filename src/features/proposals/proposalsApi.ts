@@ -1,4 +1,4 @@
-import { api, apiBlob } from "@/shared/api/api";
+import { api } from "@/shared/api/api";
 import type { Role } from "@/features/auth/roles";
 import type {
   AgreementSection,
@@ -15,16 +15,9 @@ export type NewProposal = Omit<
   "id" | "attachment" | "status" | "history" | "submittedAt" | "isMine"
 >;
 
-/** The API has no route that serves the deck yet, so there is no link to show. */
-const withoutDeckLink = (p: Proposal): Proposal => ({
-  ...p,
-  attachment: { name: p.attachment.name, size: p.attachment.size },
-});
-
 /** The whole queue for staff, their own proposals for an organizer. */
 export async function fetchProposals(role: Role): Promise<Proposal[]> {
-  const rows = await api<Proposal[]>(role === "staff" ? "/proposals" : "/proposals/mine");
-  return rows.map(withoutDeckLink);
+  return api<Proposal[]>(role === "staff" ? "/proposals" : "/proposals/mine");
 }
 
 /* ------------------------------------------------------------------ AI
@@ -97,7 +90,7 @@ export async function submitProposal(
     method: "POST",
     body: { ...input, uploadId: id },
   });
-  return withoutDeckLink(saved);
+  return saved;
 }
 
 /* ----------------------------------------------------------- Workflow */
@@ -122,18 +115,15 @@ const offerBody = (terms: OfferTerms) => ({
 });
 
 export async function startReviewApi(id: string): Promise<Proposal> {
-  return withoutDeckLink(await api<Proposal>(`/proposals/${enc(id)}/review`, { method: "PATCH" }));
+  return await api<Proposal>(`/proposals/${enc(id)}/review`, { method: "PATCH" });
 }
 
 export async function markDeckReadApi(id: string): Promise<Proposal> {
-  return withoutDeckLink(
-    await api<Proposal>(`/proposals/${enc(id)}/deck-read`, { method: "PATCH" })
-  );
+  return await api<Proposal>(`/proposals/${enc(id)}/deck-read`, { method: "PATCH" });
 }
 
 export async function setScoresApi(id: string, scores: Scores): Promise<Proposal> {
-  return withoutDeckLink(
-    await api<Proposal>(`/proposals/${enc(id)}/scores`, {
+  return await api<Proposal>(`/proposals/${enc(id)}/scores`, {
       method: "PATCH",
       body: {
         audienceFit: Math.round(scores.audienceFit),
@@ -142,14 +132,11 @@ export async function setScoresApi(id: string, scores: Scores): Promise<Proposal
         mutualBenefit: Math.round(scores.mutualBenefit),
         longTerm: Math.round(scores.longTerm),
       },
-    })
-  );
+    });
 }
 
 export async function declineProposalApi(id: string): Promise<Proposal> {
-  return withoutDeckLink(
-    await api<Proposal>(`/proposals/${enc(id)}/decline`, { method: "PATCH" })
-  );
+  return await api<Proposal>(`/proposals/${enc(id)}/decline`, { method: "PATCH" });
 }
 
 /**
@@ -170,18 +157,14 @@ export async function sendOfferApi(
   terms: OfferTerms,
   message: string
 ): Promise<Proposal> {
-  return withoutDeckLink(
-    await api<Proposal>(`/proposals/${enc(id)}/offer`, {
+  return await api<Proposal>(`/proposals/${enc(id)}/offer`, {
       method: "POST",
       body: { ...offerBody(terms), message },
-    })
-  );
+    });
 }
 
 export async function acceptOfferApi(id: string): Promise<Proposal> {
-  return withoutDeckLink(
-    await api<Proposal>(`/proposals/${enc(id)}/offer/accept`, { method: "PATCH" })
-  );
+  return await api<Proposal>(`/proposals/${enc(id)}/offer/accept`, { method: "PATCH" });
 }
 
 export async function counterOfferApi(
@@ -191,192 +174,173 @@ export async function counterOfferApi(
 ): Promise<Proposal> {
   const list = changes.length ? changes : ["Other"];
   const text = message.trim() || list.join(", ");
-  return withoutDeckLink(
-    await api<Proposal>(`/proposals/${enc(id)}/offer/counter`, {
+  return await api<Proposal>(`/proposals/${enc(id)}/offer/counter`, {
       method: "POST",
       body: { changes: list, message: text },
-    })
-  );
+    });
 }
 
 export async function submitForApprovalApi(id: string): Promise<Proposal> {
-  return withoutDeckLink(
-    await api<Proposal>(`/proposals/${enc(id)}/offer/submit-for-approval`, { method: "PATCH" })
-  );
+  return await api<Proposal>(`/proposals/${enc(id)}/offer/submit-for-approval`, { method: "PATCH" });
 }
 
 export async function approveOfferApi(id: string): Promise<Proposal> {
-  return withoutDeckLink(
-    await api<Proposal>(`/proposals/${enc(id)}/offer/approve`, { method: "PATCH" })
-  );
+  return await api<Proposal>(`/proposals/${enc(id)}/offer/approve`, { method: "PATCH" });
 }
 
 export async function sendBackOfferApi(id: string, note: string): Promise<Proposal> {
-  return withoutDeckLink(
-    await api<Proposal>(`/proposals/${enc(id)}/offer/send-back`, {
+  return await api<Proposal>(`/proposals/${enc(id)}/offer/send-back`, {
       method: "PATCH",
       body: { note: note.trim() || "Sent back by approver" },
-    })
-  );
+    });
 }
 
 export async function generateAgreementApi(id: string): Promise<Proposal> {
-  return withoutDeckLink(
-    await api<Proposal>(`/proposals/${enc(id)}/agreement`, { method: "POST" })
-  );
+  return await api<Proposal>(`/proposals/${enc(id)}/agreement`, { method: "POST" });
 }
 
 export async function editAgreementApi(
   id: string,
   sections: AgreementSection[]
 ): Promise<Proposal> {
-  return withoutDeckLink(
-    await api<Proposal>(`/proposals/${enc(id)}/agreement`, {
+  return await api<Proposal>(`/proposals/${enc(id)}/agreement`, {
       method: "PATCH",
       body: { sections },
-    })
-  );
+    });
 }
 
 export async function markAgreementReviewedApi(id: string): Promise<Proposal> {
-  return withoutDeckLink(
-    await api<Proposal>(`/proposals/${enc(id)}/agreement/reviewed`, { method: "PATCH" })
-  );
+  return await api<Proposal>(`/proposals/${enc(id)}/agreement/reviewed`, { method: "PATCH" });
 }
 
 export async function sendAgreementApi(id: string): Promise<Proposal> {
-  return withoutDeckLink(
-    await api<Proposal>(`/proposals/${enc(id)}/agreement/send`, { method: "PATCH" })
-  );
+  return await api<Proposal>(`/proposals/${enc(id)}/agreement/send`, { method: "PATCH" });
 }
 
 export async function signAgreementApi(id: string, signedBy: string): Promise<Proposal> {
-  return withoutDeckLink(
-    await api<Proposal>(`/proposals/${enc(id)}/agreement/sign`, {
+  return await api<Proposal>(`/proposals/${enc(id)}/agreement/sign`, {
       method: "PATCH",
       body: { signedBy: signedBy.trim() },
-    })
-  );
+    });
 }
 
-export interface ReportRead {
-  eventName: string | null;
-  rows: {
-    label: string;
-    percentOff: number | null;
-    capUsd: number | null;
-    issued: number | null;
-    claimed: number | null;
-    totalDiscountCost: number | null;
-  }[];
-  totals: {
-    issued: number | null;
-    claimed: number | null;
-    totalDiscountCost: number | null;
-  };
-  newRiders: number | null;
-}
-
-export async function saveResultsApi(
-  id: string,
-  results: {
-    attendance: number;
-    codesUsed: number;
-    newUsers: number;
-    totalDiscountCost?: number;
-  }
-): Promise<Proposal> {
-  return withoutDeckLink(
-    await api<Proposal>(`/proposals/${enc(id)}/results`, {
-      method: "PATCH",
-      body: {
-        attendance: Math.max(0, Math.round(results.attendance)),
-        codesUsed: Math.max(0, Math.round(results.codesUsed)),
-        newUsers: Math.max(0, Math.round(results.newUsers)),
-        ...(results.totalDiscountCost !== undefined
-          ? { totalDiscountCost: Math.max(0, results.totalDiscountCost) }
-          : {}),
-      },
-    })
-  );
-}
-
-export function readReportApi(id: string, file: File): Promise<ReportRead> {
+/** The agreement PDF staff prepared. The organizer signs this one. */
+export function uploadAgreementApi(id: string, file: File): Promise<Proposal> {
   const form = new FormData();
   form.append("file", file);
-  return api<ReportRead>(`/proposals/${enc(id)}/report`, {
+  return api<Proposal>(`/proposals/${enc(id)}/agreement/file`, { method: "POST", body: form });
+}
+
+/** Grab's redemption report, read, checked and saved. `anyway` accepts another event's name. */
+export function uploadReportApi(id: string, file: File, anyway: boolean): Promise<Proposal> {
+  const form = new FormData();
+  form.append("file", file);
+  return api<Proposal>(`/proposals/${enc(id)}/report${anyway ? "?anyway=true" : ""}`, {
     method: "POST",
     body: form,
   });
 }
 
-/** Downloads the proposal's PDF deck and opens it in a new browser tab. */
-export async function openDeck(proposalId: string): Promise<void> {
-  const blob = await apiBlob(`/proposals/${enc(proposalId)}/deck`);
-  const url = URL.createObjectURL(blob);
-  window.open(url, "_blank", "noopener,noreferrer");
-  // Give the new tab plenty of time to load the PDF before revoking.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
+/* ------------------------------------------------------------ Forecast */
 
-export interface ClosestEvent {
+/** One past event the forecast leaned on. */
+export interface ForecastEvent {
   event_id: string;
   event_name: string;
-  event_type: PartnerKind;
+  /** ISO date it was held, when known. */
+  event_date: string | null;
+  event_type: string;
   guests: number;
   audience: string[];
   booth: boolean;
   matches: { event_type: boolean; guest_band: boolean; audience: boolean; booth: boolean };
   match_count: number;
+  total_discount_cost: number;
   codes_issued: number;
   codes_claimed: number;
-  total_discount_cost: number;
   use_rate: number;
+  /** Cost of one used code. */
   avg_discount: number;
+  cost_per_guest: number;
 }
 
 export type Forecast =
   | {
       status: "ok";
-      codes: number;
-      codes_source: "staff" | "suggested";
-      expected_cost: number;
-      expected_cost_low: number;
-      expected_cost_high: number;
       budget: number;
       range_low: number;
       range_high: number;
+      /** How far either side of the budget the range goes, as a share. */
       range_pct: number;
-      suggested_codes: number;
-      use_rate: number;
-      avg_discount: number;
+      expected_guests: number;
       close_count: number;
       low_confidence: boolean;
-      closest_events: ClosestEvent[];
+      use_rate: number;
+      avg_discount: number;
+      suggested_codes: number;
+      /** The number costed, and whether it was asked for or suggested. */
+      codes: number;
+      codes_source: "staff" | "suggested";
+      /** For the number of codes sent, or the suggested one when none was. */
+      expected_cost: number;
+      expected_cost_low: number;
+      expected_cost_high: number;
+      closest_events: ForecastEvent[];
       explanation: string;
     }
-  | { status: "missing_fields"; missing: string[]; message: string }
-  | { status: "not_enough_data"; events_available: number; needed: number; message: string };
+  | { status: "not_enough_data"; events_available: number; needed: number }
+  | { status: "missing_fields"; missing: string[] };
 
-export type Budget = {
-  status: "ok"; suggested: number; lower: number; upper: number; cost_per_guest: number;
-  range_pct: number; close_count: number;
-  closest_events: (Pick<ClosestEvent,"event_id"|"event_name"|"guests"|"match_count"|"matches"|"total_discount_cost"> & {
-    cash_paid:number; total_sponsorship_cost:number; cost_per_guest:number;
-  })[];
+export interface Estimate {
+  forecast: Forecast;
+}
+
+/** One past event the cash forecast leaned on. */
+export type CashEvent = Pick<
+  ForecastEvent,
+  "event_id" | "event_name" | "event_date" | "event_type" | "guests" | "matches" | "match_count"
+> & {
+  cash_requested: number;
+  cash_paid: number;
+  /** Paid ÷ asked, 0–1. */
+  share: number;
 };
 
-export type Sponsorship = {
-  budget: Budget | {status:"not_enough_data";events_available:number};
-  promo_options: Record<string,Forecast>;
-  history_source:string;
+export type CashForecast =
+  | {
+      status: "ok";
+      /** The share of this ask, or with no amount asked, the average others were paid. */
+      method: "share_of_ask" | "average_paid";
+      cash_requested: number | null;
+      /** Average share of their ask that similar events got, 0–1. */
+      average_share: number;
+      amount: number;
+      /** At the lowest and the highest share. */
+      range_low: number;
+      range_high: number;
+      close_count: number;
+      low_confidence: boolean;
+      closest_events: CashEvent[];
+    }
+  | { status: "not_enough_data"; events_available: number; needed: number }
+  | { status: "missing_fields"; missing: string[] };
+
+const query = (params: Record<string, string | number | undefined>) => {
+  const set = Object.entries(params).filter(([, v]) => v !== undefined && v !== 0);
+  return set.length ? `?${new URLSearchParams(set.map(([k, v]) => [k, String(v)]))}` : "";
 };
 
-export const fetchSponsorship = (proposal:object) =>
-  api<Sponsorship>("/forecast/sponsorship", {method:"POST",body:{
-    proposal, use_demo_history:true, include_promo_options:true
-  }});
+export const fetchEstimate = (
+  proposalId: string,
+  codeType: string,
+  guests?: number,
+  codes?: number
+) => api<Estimate>(`/proposals/${enc(proposalId)}/estimate${query({ codeType, guests, codes })}`);
 
+export const fetchCashEstimate = (proposalId: string, guests?: number) =>
+  api<{ forecast: CashForecast }>(`/proposals/${enc(proposalId)}/estimate/cash${query({ guests })}`);
+
+/** The closest fixed event type for one described as Other, or "other". */
 export function matchKindApi(description: string): Promise<{ partnerKind: PartnerKind }> {
   return api<{ partnerKind: PartnerKind }>("/proposals/match-kind", {
     method: "POST",

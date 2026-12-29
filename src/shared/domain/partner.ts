@@ -31,7 +31,7 @@ export const PARTNER_KINDS: Record<PartnerKind, KindView> = {
   corporate: { label: "Business or corporate", short: "Business", icon: "store", cadence: "yearly", fit: 62, ride: 70 },
   kol: { label: "KOL or influencer event", short: "KOL event", icon: "sparkle", cadence: "quarterly", fit: 70, ride: 60 },
   wedding: { label: "Wedding or party", short: "Wedding", icon: "bowl", cadence: "first", fit: 45, ride: 65 },
-  other: { label: "Something else", short: "Other", icon: "grid", cadence: "first", fit: 55, ride: 60 },
+  other: { label: "Other", short: "Other", icon: "grid", cadence: "first", fit: 55, ride: 60 },
 };
 
 export const CADENCES: Record<Cadence, { label: string; score: number }> = {
@@ -97,6 +97,23 @@ export function audienceSegment(p: Pick<Proposal, "audienceType" | "partnerKind"
   return "mixed";
 }
 
+/* -------------------------------------------------------------- Guests */
+
+/**
+ * Guest count as a band — nobody knows their exact headcount up front. The
+ * value is what the maths uses for the band; it is never shown as a count.
+ */
+export const GUEST_SIZES: { id: string; label: string; value: number }[] = [
+  { id: "s", label: "Under 100", value: 80 },
+  { id: "m", label: "100 – 300", value: 200 },
+  { id: "l", label: "300 – 1,000", value: 600 },
+  { id: "xl", label: "1,000+", value: 1500 },
+];
+
+/** The band that was picked, or the count when the PDF gave a real one. */
+export const guestLabel = (guests: number) =>
+  GUEST_SIZES.find((s) => s.value === guests)?.label ?? guests.toLocaleString();
+
 /* ------------------------------------------------------------- Helpers */
 
 /**
@@ -119,15 +136,6 @@ export const organizerDisplay = (email: string) => {
   const name = organizerName(email);
   return name.charAt(0).toUpperCase() + name.slice(1);
 };
-
-/**
- * The organizer does not state a code volume — they just ask for promo
- * support — so the ask is read as roughly a quarter of guests, the share
- * that typically rides. The recommended scheme sizes the real offer.
- */
-export function suggestedCodes(audienceSize: number): number {
-  return Math.max(50, Math.round(audienceSize / 4 / 50) * 50);
-}
 
 /** Roughly what the organizer's ask would cost Grab, before any offer. */
 export const codeValue = (codes: number) => codes * 2;

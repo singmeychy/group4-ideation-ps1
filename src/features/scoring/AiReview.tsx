@@ -1,10 +1,14 @@
 import { useState } from "react";
 import type { Sign, ValueEstimate } from "@/shared/domain/valuation";
+import type { CashForecastOk, ForecastOk } from "@/features/scoring/forecast";
 import { PARTNER_KINDS, SEGMENT_LABELS } from "@/shared/domain/partner";
 import { dealUseRate } from "@/data/pastDeals";
-import { usd } from "@/shared/domain/promo";
+import type { OfferTerms } from "@/types/proposal";
+import { discountById, usd } from "@/shared/domain/promo";
+import { avgDiscount, cashOf, codesCost } from "@/shared/domain/scheme";
+import { PastEventName } from "@/features/scoring/ForecastMath";
 import Icon, { type IconName } from "@/shared/ui/Icon";
-import { Card } from "@/shared/ui/ui";
+import { Button, Card } from "@/shared/ui/ui";
 import { cn } from "@/shared/ui/cn";
 
 /**
@@ -43,7 +47,7 @@ export function PanelHead({
 }: {
   icon: IconName;
   title: string;
-  subtitle: string;
+  subtitle?: string;
   right?: React.ReactNode;
 }) {
   return (
@@ -51,7 +55,7 @@ export function PanelHead({
       <Icon name={icon} size={16} className="mt-0.5 shrink-0 text-ink-4" />
       <div className="min-w-0 flex-1">
         <h4 className="text-[15px] font-medium leading-snug text-ink">{title}</h4>
-        <p className="text-[12px] text-ink-3">{subtitle}</p>
+        {subtitle && <p className="text-[12px] text-ink-3">{subtitle}</p>}
       </div>
       {right}
     </div>
@@ -83,18 +87,10 @@ const SIGN_TONE: Record<Sign, string> = {
   "·": "bg-muted-soft text-ink-3",
 };
 
-export function ValueEstimateCard({ estimate }: { estimate: ValueEstimate }) {
-  const { low, mid, high } = estimate;
-  const [why, setWhy] = useState(false);
+/** The moment: one figure, and the range it sits in drawn as a bar. */
+function BudgetBar({ low, mid, high }: { low: number; mid: number; high: number }) {
   return (
-    <Card className="p-5">
-      <PanelHead
-        icon="wallet"
-        title="Suggested budget"
-        subtitle={`Based on ${estimate.similar.length} similar event${estimate.similar.length === 1 ? "" : "s"}`}
-      />
-
-      {/* The moment: one figure, and the range it sits in drawn as a bar. */}
+    <>
       <p className="tnum text-[28px] font-medium leading-none text-ink">{usd(mid)}</p>
       <div className="relative mt-3 h-1.5 rounded-full bg-brand-line">
         <div
@@ -106,6 +102,178 @@ export function ValueEstimateCard({ estimate }: { estimate: ValueEstimate }) {
         <span>{usd(low)}</span>
         <span>{usd(high)}</span>
       </div>
+    </>
+  );
+}
+
+/** The budget as one bar and one line per part, so the parts visibly add up to it. */
+function BudgetSplit({ parts }: { parts: { label: string; how: string; amount: number; color: string }[] }) {
+  const total = parts.reduce((sum, x) => sum + x.amount, 0);
+  return (
+    <>
+      <div className="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted-soft" aria-hidden>
+        {parts
+          .filter((x) => x.amount > 0)
+          .map((x) => (
+            <div key={x.label} className={x.color} style={{ width: `${(x.amount / total) * 100}%` }} />
+          ))}
+      </div>
+      <ul className="mt-3 divide-y divide-line">
+        {parts.map((x) => (
+          <li key={x.label} className="flex items-baseline gap-2 py-2 text-[13px]">
+            <span className={cn("h-2 w-2 shrink-0 rounded-full", x.color)} aria-hidden />
+            <span className="font-medium text-ink">{x.label}</span>
+            <span className="min-w-0 text-[12px] text-ink-3">{x.how}</span>
+            <span className="tnum ml-auto font-medium text-ink">{usd(x.amount)}</span>
+            <span className="tnum w-10 shrink-0 text-right text-[12px] text-ink-3">
+              {total > 0 ? `${Math.round((x.amount / total) * 100)}%` : "—"}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/**
+ * The whole budget of the offer and how it divides into cash and promo codes.
+ * It follows the offer below as staff change it. How the codes were worked out
+ * is shown beside them, in the offer itself.
+ */
+export function BudgetCard({
+  terms,
+  suggested,
+  forecast: f,
+  reason,
+  onRetry,
+  cashAsk,
+  cashForecast,
+  cashReason,
+}: {
+  /** The offer as it stands. */
+  terms: OfferTerms;
+  /** The total this proposal started from. */
+  suggested: number;
+  forecast: ForecastOk | null;
+  reason: string | null;
+  onRetry: () => void;
+  /** The cash in the proposal: null when not asked for, amount null when none was given. */
+  cashAsk: { amount: string | null } | null;
+  /** What similar events got in cash. */
+  cashForecast: CashForecastOk | null;
+  cashReason: string | null;
+}) {
+  const s = terms.scheme;
+  const cash = cashOf(s);
+  const known = s.codes === 0 || s.useRate > 0;
+  const total = terms.value;
+  // Rounded so the parts add up to the total; less than one code's cost is rounding.
+  const spare = total - cash - codesCost(s);
+  const unused = spare > Math.max(s.useRate * avgDiscount(s), 1) ? Math.round(spare) : 0;
+  const codes = Math.max(0, total - cash - unused);
+  const changed = total !== suggested;
+  const near10 = (n: number) => usd(Math.round(n / 10) * 10);
+  /** An offer without codes rests on the cash forecast, and any other on both. */
+  const missing = s.codes > 0 && !f ? reason : cashAsk && !cashForecast ? cashReason : null;
+  const about = changed
+    ? `Your offer. The suggestion is ${usd(suggested)}`
+    : s.codes === 0
+      ? cashForecast
+        ? cashForecast.method === "share_of_ask"
+          ? `${Math.round(cashForecast.average_share * 100)}% of their ask, the share similar past events got`
+          : "The average similar past events were paid, a rough guide"
+        : "Cash as they asked"
+      : cash > 0
+        ? "Cash and promo codes, both from similar past events"
+        : "The forecast for promo codes, from similar past events";
+  const cashHow = [
+    cashAsk ? (cashAsk.amount ? `they asked for ${cashAsk.amount}` : "asked for, no amount given") : "not asked for",
+    cashForecast && (cashAsk || cash > 0) && `forecast ${usd(cashForecast.amount)}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const parts = [
+    {
+      label: "Cash",
+      how: cashHow,
+      amount: cash,
+      color: "bg-brand-dark",
+    },
+    {
+      label: "Promo codes",
+      how: s.codes > 0 ? `${s.codes.toLocaleString()} codes · ${discountById(s.discountId).label}` : "none",
+      amount: codes,
+      color: "bg-brand-line",
+    },
+    ...(unused > 0 ? [{ label: "Not used yet", how: "add cash or codes", amount: unused, color: "bg-ink-4" }] : []),
+  ];
+
+  return (
+    <Card className="p-5">
+      <PanelHead
+        icon="wallet"
+        title={changed || missing ? "Budget" : "Suggested budget"}
+        subtitle={about}
+        right={
+          !missing ? undefined : (
+            <Button size="sm" variant="secondary" icon="refresh" onClick={onRetry}>
+              Try again
+            </Button>
+          )
+        }
+      />
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <p className={cn("tnum text-[28px] font-medium leading-none", known && total > 0 ? "text-ink" : "text-ink-4")}>
+          {known && total > 0 ? usd(total) : "—"}
+        </p>
+        {f && s.codes > 0 && unused === 0 && (
+          <p className="tnum text-[12px] text-ink-3">
+            likely cost {near10(cash + codes * (1 - f.range_pct))} – {near10(cash + codes * (1 + f.range_pct))}
+          </p>
+        )}
+        {s.codes === 0 && cashForecast && total > 0 && (
+          <p className="tnum text-[12px] text-ink-3">
+            similar events point to {usd(cashForecast.range_low)} – {usd(cashForecast.range_high)}
+          </p>
+        )}
+      </div>
+      {known && <BudgetSplit parts={parts} />}
+      {missing && <p className="mt-3 text-[12px] text-ink-3">{missing}</p>}
+      {cash > 0 && cashForecast?.low_confidence && (
+        <p className="mt-2 flex items-center gap-1.5 text-[12px] text-warn">
+          <Icon name="info" size={12} className="shrink-0" />
+          Low confidence in the cash amount: no past event is a close match
+        </p>
+      )}
+      {s.codes > 0 && f?.low_confidence && (
+        <p className="mt-2 flex items-center gap-1.5 text-[12px] text-warn">
+          <Icon name="info" size={12} className="shrink-0" />
+          Low confidence in the promo code cost: no past event is a close match
+        </p>
+      )}
+    </Card>
+  );
+}
+
+export function ValueEstimateCard({
+  estimate,
+  eventName,
+}: {
+  estimate: ValueEstimate;
+  eventName: string;
+}) {
+  const { low, mid, high } = estimate;
+  const [why, setWhy] = useState(false);
+  return (
+    <Card className="p-5">
+      <PanelHead
+        icon="wallet"
+        title="Suggested budget"
+        subtitle={`Based on ${estimate.similar.length} similar event${estimate.similar.length === 1 ? "" : "s"}`}
+      />
+
+      <BudgetBar low={low} mid={mid} high={high} />
 
       <button
         onClick={() => setWhy((v) => !v)}
@@ -150,14 +318,14 @@ export function ValueEstimateCard({ estimate }: { estimate: ValueEstimate }) {
                 className="flex items-center gap-2.5 rounded-lg bg-canvas px-2.5 py-2"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[13px] font-medium text-ink">
-                    {deal.name}
+                  <div className="text-[13px] font-medium text-ink">
+                    <PastEventName name={deal.name} eventName={eventName} />
                     {deal.fromPortal && (
-                      <span className="ml-1.5 text-[11px] font-medium text-info">
+                      <span className="text-[11px] font-medium text-info">
                         from this portal
                       </span>
                     )}
-                  </p>
+                  </div>
                   <p className="truncate text-[11px] text-ink-3">
                     {PARTNER_KINDS[deal.partnerKind].short} ·{" "}
                     {deal.guests.toLocaleString()} guests ·{" "}

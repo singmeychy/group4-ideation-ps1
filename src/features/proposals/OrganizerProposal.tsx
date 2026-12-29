@@ -5,7 +5,7 @@ import { isOffline } from "@/shared/api/api";
 import type { Proposal } from "@/types/proposal";
 import { formatDates, formatDay } from "@/shared/format/dates";
 import { organizerProgress, organizerStatus, reachedAt } from "@/shared/domain/status";
-import { organizerDisplay, proposalRef } from "@/shared/domain/partner";
+import { guestLabel, organizerDisplay, proposalRef } from "@/shared/domain/partner";
 import Icon, { type IconName } from "@/shared/ui/Icon";
 import { Badge, Button, Card, Collapsible, SectionTitle } from "@/shared/ui/ui";
 import { inputClass } from "@/shared/ui/styles";
@@ -35,7 +35,7 @@ export default function OrganizerProposal({ proposalId, onOpenChat }: Props) {
   const facts: { label: string; value: string }[] = [
     { label: "When", value: formatDates(p.date, p.endDate) },
     { label: "Where", value: p.location },
-    { label: "Audience", value: `${p.audienceSize.toLocaleString()} · ${p.audienceType}` },
+    { label: "Audience", value: `${guestLabel(p.audienceSize)} · ${p.audienceType}` },
     { label: "Reference", value: proposalRef(p.id) },
   ];
 
@@ -102,7 +102,8 @@ function StagePanel({ proposal: p, onOpenChat }: { proposal: Proposal; onOpenCha
         <>
           <Note icon="check-circle" tone="brand">
             Signed {p.agreement?.signedAt ? formatDay(p.agreement.signedAt) : ""} — you're
-            partners. Grab will send the ride codes for your guests before the event.
+            partners.{" "}
+            {!!p.offer?.scheme.codes && "Grab will send the ride codes for your guests before the event."}
           </Note>
           {p.agreement && <AgreementView proposal={p} agreement={p.agreement} />}
         </>

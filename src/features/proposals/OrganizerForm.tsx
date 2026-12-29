@@ -1,20 +1,27 @@
-import { askOptions, askIdsFor, supportRequest } from "./support";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useProposals } from "@/store/proposalStore";
 import { SPONSOR_TIERS, type PartnerKind, type SponsorTier } from "@/types/proposal";
 import {
+  BOOTH_SPOTS,
+  PARTNER_KINDS,
+  SEGMENT_LABELS,
+  VISIBILITY_LABELS,
+  GUEST_SIZES,
+} from "@/shared/domain/partner";
+import Icon, { type IconName } from "@/shared/ui/Icon";
+import { Button } from "@/shared/ui/ui";
+import { cn } from "@/shared/ui/cn";
+import { eventDays, formatDates } from "@/shared/format/dates";
+import { ApiError, isOffline } from "@/shared/api/api";
+import { askIdsFor, askOptions, supportRequest } from "./support";
+import {
+  matchKindApi,
   readDeck,
   submitProposal,
   uploadDeck,
   type NewProposal,
   type ProposalRead,
 } from "@/features/proposals/proposalsApi";
-import { ApiError, isOffline } from "@/shared/api/api";
-import { BOOTH_SPOTS, PARTNER_KINDS, VISIBILITY_LABELS } from "@/shared/domain/partner";
-import Icon, { type IconName } from "@/shared/ui/Icon";
-import { Button } from "@/shared/ui/ui";
-import { cn } from "@/shared/ui/cn";
-import { eventDays, formatDates } from "@/shared/format/dates";
 
 interface Props {
   /** The signed-in organizer's address — where Grab replies. */
@@ -37,15 +44,18 @@ const kindOptions: Option[] = (Object.keys(PARTNER_KINDS) as PartnerKind[]).map(
   label: PARTNER_KINDS[id].label,
 }));
 
-/** Guest count as a band — nobody knows their exact headcount up front. */
-const sizeOptions: { id: string; label: string; value: number }[] = [
-  { id: "s", label: "Under 100", value: 80 },
-  { id: "m", label: "100 – 300", value: 200 },
-  { id: "l", label: "300 – 1,000", value: 600 },
-  { id: "xl", label: "1,000+", value: 1500 },
-];
+const sizeOptions = GUEST_SIZES;
 
 const visibilityOptions: Option[] = Object.entries(VISIBILITY_LABELS).map(([id, label]) => ({
+  id,
+  label,
+}));
+
+/**
+ * The five groups the forecast compares events on. Picked, never typed: the
+ * estimate moves with this answer, so it cannot depend on wording.
+ */
+const audienceOptions: Option[] = Object.entries(SEGMENT_LABELS).map(([id, label]) => ({
   id,
   label,
 }));
@@ -92,33 +102,81 @@ const CHECKLIST: { icon: IconName; title: string; detail: string; tags: string[]
   },
 ];
 
+/** The same limit the backend enforces. */
+const MAX_PDF_BYTES = 25 * 1024 * 1024;
+
 const formatBytes = (bytes: number) =>
   bytes < 1024 * 1024
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
-type FieldKey = "kind" | "eventName" | "date" | "sizeId" | "location" | "visibility" | "boothSpot";
+/* ------------------------------------------------------- Reading the PDF
+ * The AI answers in the PDF's words; the form asks in taps. These turn one
+ * into the other, and leave an answer blank rather than guess at it.
+ */
 
-const ALL_FIELDS: FieldKey[] = ["kind", "eventName", "date", "sizeId", "location", "visibility", "boothSpot"];
+const sizeIdFor = (guests: number) =>
+  guests < 100 ? "s" : guests <= 300 ? "m" : guests <= 1000 ? "l" : "xl";
 
-/** The guest band a stated headcount falls in. */
-function sizeIdFor(guests: number | null): string {
-  if (guests === null || guests <= 0) return "";
-  if (guests < 100) return "s";
-  if (guests <= 300) return "m";
-  if (guests <= 1000) return "l";
-  return "xl";
+const BOOTH_WORDS: [string, RegExp][] = [
+  ["Entrance", /entrance|entry|gate|lobby|foyer/i],
+  ["Stage area", /stage/i],
+  ["Food area", /food|dining|f&b/i],
+  ["Main hall", /hall|floor/i],
+];
+
+/** The most codes one proposal can ask for. The backend holds the same limit. */
+const MAX_CODES = 999_999;
+/** The most cash, in US dollars. */
+const MAX_CASH = 999_999;
+
+/** The longest ask the backend keeps, picks and details together. */
+const MAX_ASK = 400;
+
+const isIsoDate = (value: string | null): value is string =>
+  value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+function answersFrom(x: ProposalRead) {
+  const guests = x.audienceSize && x.audienceSize > 0 ? x.audienceSize : null;
+  const date = isIsoDate(x.date) ? x.date : "";
+  const visibility = x.visibility.filter((id) => id in VISIBILITY_LABELS);
+  const spot = x.boothSpot ?? "";
+  return {
+    kind: (x.partnerKind && x.partnerKind in PARTNER_KINDS ? x.partnerKind : "") as
+      | PartnerKind
+      | "",
+    eventName: x.eventName ?? "",
+    date,
+    endDate: date && isIsoDate(x.endDate) && x.endDate > date ? x.endDate : "",
+    guests,
+    sizeId: guests ? sizeIdFor(guests) : "",
+    location: x.location ?? "",
+    audienceIds: (x.audiences ?? []).filter((id) => id in SEGMENT_LABELS),
+    askIds: askIdsFor(x),
+    codesAsked:
+      x.codesNeeded && x.codesNeeded > 0 && x.codesNeeded <= MAX_CODES ? String(x.codesNeeded) : "",
+    cashAsked:
+      x.cashNeeded && x.cashNeeded > 0 && x.cashNeeded <= MAX_CASH ? String(x.cashNeeded) : "",
+    note: x.keyAsk ?? "",
+    tier: x.sponsorTier ?? undefined,
+    visibility,
+    boothSpot: visibility.includes("booth")
+      ? (BOOTH_WORDS.find(([, words]) => words.test(spot))?.[0] ?? "Not decided yet")
+      : "",
+    offerNote: x.inReturn ?? "",
+  };
 }
 
-function boothSpotFor(text: string | null): string {
-  const spot = (text ?? "").toLowerCase();
-  if (!spot) return "";
-  if (/entrance|gate|door|lobby/.test(spot)) return "Entrance";
-  if (/stage/.test(spot)) return "Stage area";
-  if (/food|dining|canteen/.test(spot)) return "Food area";
-  if (/hall/.test(spot)) return "Main hall";
-  return "";
-}
+type FieldKey =
+  | "kind"
+  | "eventName"
+  | "date"
+  | "sizeId"
+  | "location"
+  | "audienceIds"
+  | "askIds"
+  | "visibility"
+  | "boothSpot";
 
 interface Fact {
   /** Stable id — also the row's DOM id, so a gap chip can scroll to it. */
@@ -129,6 +187,8 @@ interface Fact {
   ai?: boolean;
   /** Blank is fine; no warning, no "Add this". */
   optional?: boolean;
+  /** Runs when this row is closed with Done. */
+  onDone?: () => void;
   /** The input that corrects this answer, shown in place of the row. */
   control: ReactNode;
 }
@@ -146,15 +206,15 @@ const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 const withArticle = (noun: string) => `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
 
 interface DraftInput {
-  asks: string[];
-  exactGuests:string;
   kind: PartnerKind | "";
+  kindNote: string;
   eventName: string;
   date: string;
   endDate: string;
   sizeId: string;
   location: string;
   audienceType: string;
+  askIds: string[];
   note: string;
   tier?: SponsorTier;
   visibility: string[];
@@ -170,8 +230,13 @@ interface DraftInput {
  */
 function draftSummary(v: DraftInput): string {
   const name = v.eventName.trim() || "Our event";
-  const kindLabel = v.kind ? withArticle(lower(PARTNER_KINDS[v.kind].label)) : "an event";
-  const guests = v.exactGuests || sizeOptions.find((o) => o.id === v.sizeId)?.label.toLowerCase();
+  const described = v.kindNote.trim().replace(/^(an?|the)\s+/i, "");
+  const kindLabel = described
+    ? withArticle(lower(described))
+    : v.kind && v.kind !== "other"
+      ? withArticle(lower(PARTNER_KINDS[v.kind].label))
+      : "an event";
+  const guests = sizeOptions.find((o) => o.id === v.sizeId)?.label.toLowerCase();
 
   const opening = [
     `${name} is ${kindLabel}`,
@@ -189,7 +254,10 @@ function draftSummary(v: DraftInput): string {
     ".",
   ].join("");
 
-  const asks = v.asks.map(lower);
+  const asks = labelsOf(
+    askOptions.filter((o) => o.id !== "other"),
+    v.askIds
+  ).map(lower);
   const tierLabel = SPONSOR_TIERS.find((o) => o.id === v.tier)?.label;
   const askLine = [
     asks.length ? `We are asking Grab for ${sentenceList(asks)}` : "We are asking Grab to partner with us",
@@ -215,19 +283,29 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
 
   const [step, setStep] = useState(0);
   const [kind, setKind] = useState<PartnerKind | "">("");
+  /** What an "Other" event is, in the organizer's words. */
+  const [kindNote, setKindNote] = useState("");
+  /** The type came from matching those words, so it is marked as a suggestion. */
+  const [kindSuggested, setKindSuggested] = useState(false);
+  const [matching, setMatching] = useState(false);
+  /** The words last matched: picking Other again for them is a correction. */
+  const [matched, setMatched] = useState("");
   const [eventName, setEventName] = useState("");
   const [date, setDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [exactGuests,setExactGuests]=useState("");
-  const [cash,setCash]=useState("");
-  const [codes,setCodes]=useState("");
   const [sizeId, setSizeId] = useState("");
   const [location, setLocation] = useState("");
-  const [audienceType, setAudienceType] = useState("");
+  const [audienceIds, setAudienceIds] = useState<string[]>([]);
+  const audienceType = labelsOf(audienceOptions, audienceIds).join(", ");
   const [askIds, setAskIds] = useState<string[]>([]);
-  const [pdfAsk, setPdfAsk] = useState("");
+  /** Codes the organizer asks for. Blank when they gave no number. */
+  const [codesAsked, setCodesAsked] = useState("");
+  /** US dollars of cash asked for. Blank when they gave no amount. */
+  const [cashAsked, setCashAsked] = useState("");
   const [note, setNote] = useState("");
   const [tier, setTier] = useState<SponsorTier | undefined>();
+  /** The tier is the AI's pick, not the PDF's words, until someone taps one. */
+  const [tierSuggested, setTierSuggested] = useState(false);
   const [offerNote, setOfferNote] = useState("");
   const [visibility, setVisibility] = useState<string[]>([]);
   const [boothSpot, setBoothSpot] = useState("");
@@ -237,10 +315,25 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
   const [email, setEmail] = useState(accountEmail === "—" ? "" : accountEmail);
   /** The real file, so the Grab team opens the document, not just its name. */
   const [file, setFile] = useState<File | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState("");
   const [dragging, setDragging] = useState(false);
   const [reading, setReading] = useState(false);
+  /** The PDF that has enough in it to be a proposal. Only this one can be sent. */
+  const [accepted, setAccepted] = useState<File | null>(null);
+  /** A PDF turned away for saying too little, and what it left out. */
+  const [refused, setRefused] = useState<{ name: string; why: string; missing: string[] } | null>(
+    null
+  );
+  /** Why the PDF could not be read. It has to be read before going on. */
+  const [readError, setReadError] = useState<string | null>(null);
+  const [tooBig, setTooBig] = useState<string | null>(null);
+  /** The headcount the PDF states, kept because the form only asks for a band. */
+  const [exactGuests, setExactGuests] = useState<number | null>(null);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  /** The stored upload, so trying again does not send the file twice. */
+  const upload = useRef<{ file: File; id: string } | null>(null);
+  /** The file being read now; an answer about any other one is dropped. */
+  const current = useRef<File | null>(null);
   /**
    * The proposal in prose. AI keeps it in step with the answers until the
    * organizer types in it; after that their words stand and the AI version
@@ -254,118 +347,96 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
   const [extracted, setExtracted] = useState<
     { filled: number; missing: FieldKey[]; found: string[] } | null
   >(null);
-  /** The stored upload the AI read; submitting claims it instead of uploading again. */
-  const [uploadId, setUploadId] = useState<string | null>(null);
-  /** Why the PDF was refused (not a PDF, not a proposal…), shown on the upload step. */
-  const [readError, setReadError] = useState("");
-  /** The AI could not read it (busy, switched off): the organizer fills in by hand. */
-  const [aiNotice, setAiNotice] = useState("");
 
   const wantsBooth = visibility.includes("booth");
+  const wantsCodes = askIds.includes("prizes");
+  const codeCount = wantsCodes ? Number(codesAsked) : 0;
+  const wantsCash = askIds.includes("cash");
+  const cashAmount = wantsCash ? Number(cashAsked) : 0;
+  const { keyAsk, codesNeeded } = supportRequest(askIds, cashAsked, codesAsked, note);
 
-  /** Puts what the AI read into the form. Nulls stay blank and are flagged. */
-  function applyRead(read: ProposalRead) {
-    const next = {
-      kind: read.partnerKind ?? ("" as const),
-      eventName: read.eventName?.trim() ?? "",
-      date: read.date ?? "",
-      endDate: read.endDate && read.endDate !== read.date ? read.endDate : "",
-      sizeId: sizeIdFor(read.audienceSize),
-      location: read.location?.trim() ?? "",
-      audienceType: read.audiences?.map(a=>a==="young-pro"?"Young professionals":a).join(", ") || read.audienceType?.trim() || "",
-      askIds: askIdsFor(read),
-      note: read.keyAsk?.trim() ?? "",
-      visibility: read.visibility.filter((v) => v in VISIBILITY_LABELS),
-      boothSpot: boothSpotFor(read.boothSpot),
-      offerNote: read.inReturn?.trim() ?? "",
-    };
-    setKind(next.kind);
-    setEventName(next.eventName);
-    setDate(next.date);
-    setEndDate(next.endDate);
-    setSizeId(next.sizeId);
-    setExactGuests(read.audienceSize && read.audienceSize>0 ? String(read.audienceSize) : "");
-    setCash(read.cashNeeded && read.cashNeeded > 0 ? String(read.cashNeeded) : "");
-    setCodes(read.codesNeeded && read.codesNeeded > 0 ? String(read.codesNeeded) : "");
-    setLocation(next.location);
-    setAudienceType(next.audienceType);
-    setAskIds(next.askIds);
-    setPdfAsk(next.note);
-    setNote(next.note);
-    setVisibility(next.visibility);
-    setBoothSpot(next.boothSpot);
-    setOfferNote(next.offerNote);
-    setTier(next.askIds.includes("cash") && read.sponsorTier==="in_kind" ? undefined : read.sponsorTier ?? undefined);
-    if (!email && read.contactEmail) setEmail(read.contactEmail);
-
-    const found = (Object.keys(next) as (keyof typeof next)[]).filter((key) => {
-      const value = next[key];
-      return Array.isArray(value) ? value.length > 0 : value !== "";
-    });
-    const filledKeys = new Set<string>(found);
-    const missingKeys = ALL_FIELDS.filter((key) =>
-      key === "boothSpot" ? next.visibility.includes("booth") && !next.boothSpot : !filledKeys.has(key)
-    );
-    setExtracted({ filled: found.length, missing: missingKeys, found });
-  }
-
-  /**
-   * Uploads the deck and has the AI read it. One pick is one paid read, so
-   * the drop zone is replaced by the reading state until it answers.
-   */
-  async function readPdf(f: File, existing?:string) {
+  /** Sends the PDF to the backend, and fills the form with what the AI found. */
+  async function readPdf(f: File) {
+    current.current = f;
+    setReadError(null);
     setReading(true);
-    setReadError("");
-    setAiNotice("");
-    let stored: string;
+    const before = upload.current;
     try {
-      stored = existing ?? (await uploadDeck(f)).id;
-      setUploadId(stored);
-    } catch (err) {
-      setFile(null);
-      setReadError(
-        isOffline(err) || !(err instanceof Error)
-          ? "Could not reach the server. Check your connection and try again."
-          : err.message
-      );
-      setReading(false);
-      return;
-    }
-
-    try {
-      applyRead(await readDeck(stored));
+      if (upload.current?.file !== f) upload.current = { file: f, id: (await uploadDeck(f)).id };
+      const answer = await readDeck(upload.current.id);
+      const a = answersFrom(answer);
+      if (current.current !== f) return;
+      setAccepted(f);
+      // A second PDF swaps the document but keeps answers already checked.
+      if (extracted) {
+        setStep(2);
+        return;
+      }
+      setKind(a.kind);
+      setEventName(a.eventName);
+      setDate(a.date);
+      setEndDate(a.endDate);
+      setExactGuests(a.guests);
+      setSizeId(a.sizeId);
+      setLocation(a.location);
+      setAudienceIds(a.audienceIds);
+      setAskIds(a.askIds);
+      setCodesAsked(a.codesAsked);
+      setCashAsked(a.cashAsked);
+      setNote(a.note);
+      // Cash is not support in kind, whatever tier the PDF suggests.
+      setTier(a.tier === "in_kind" && a.askIds.includes("cash") ? undefined : a.tier);
+      setTierSuggested(Boolean(a.tier && answer.sponsorTierSuggested));
+      setVisibility(a.visibility);
+      setBoothSpot(a.boothSpot);
+      setOfferNote(a.offerNote);
+      // Guests and the end date are read as part of the size and date rows.
+      const found = Object.entries(a)
+        .filter(([key, value]) => key !== "guests" && key !== "endDate" && value)
+        .filter(([, value]) => !Array.isArray(value) || value.length > 0)
+        .map(([key]) => key);
+      const wanted: FieldKey[] = [
+        "kind",
+        "eventName",
+        "date",
+        "sizeId",
+        "location",
+        "audienceIds",
+        "askIds",
+        "visibility",
+      ];
+      if (a.visibility.includes("booth")) wanted.push("boothSpot");
+      setExtracted({
+        filled: found.length,
+        missing: wanted.filter((key) => !found.includes(key)),
+        found,
+      });
       setStep(2);
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 400 || err.status === 422)) {
-        // Not a proposal, locked, damaged, too long: choose another file.
-        setFile(null);
-        setUploadId(null);
-        setReadError(err.message);
-      } else {
-        // The AI is busy or down. The deck is stored, so they can carry on by hand.
-        setAiNotice(
-          isOffline(err) || !(err instanceof Error)
-            ? "We could not reach the AI reader, so please fill in the details yourself."
-            : `${err.message} You can fill in the details yourself instead.`
-        );
-        setExtracted({ filled: 0, missing: ALL_FIELDS, found: [] });
-        setStep(2);
+      if (current.current !== f) return;
+      if (err instanceof ApiError && err.code === "NOT_A_PROPOSAL") {
+        // Turned away: back to the last good PDF, or to an empty upload box.
+        setRefused({ name: f.name, why: err.message, missing: err.missing });
+        setFile(accepted);
+        upload.current = accepted && before?.file === accepted ? before : null;
+        return;
       }
+      setReadError(err instanceof Error ? err.message : "The PDF could not be read. Try again.");
     } finally {
-      setReading(false);
+      if (current.current === f) setReading(false);
     }
   }
 
-  const {asks,keyAsk,codesNeeded}=supportRequest(askIds,cash,codes,note);
   const draftInput: DraftInput = {
-    asks, exactGuests,
     kind,
+    kindNote,
     eventName,
     date,
     endDate,
     sizeId,
     location,
     audienceType,
+    askIds,
     note,
     tier,
     visibility,
@@ -392,51 +463,72 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
     });
   }
 
+  /** Looks for a fixed type that fits what the organizer wrote. */
+  async function matchKind() {
+    const words = kindNote.trim();
+    if (kind !== "other" || words.length < 3 || words === matched) return;
+    setMatching(true);
+    try {
+      const { partnerKind: found } = await matchKindApi(words);
+      setMatched(words);
+      if (found !== "other" && found in PARTNER_KINDS) {
+        setKind(found as PartnerKind);
+        setKindSuggested(true);
+      }
+    } catch {
+      // It stays Other, in their own words, which is still true.
+    } finally {
+      setMatching(false);
+    }
+  }
+
   function pickFile(f: File | null) {
-    if (!f || reading) return;
-    if (f.type && f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) {
-      setReadError("The proposal has to be a PDF.");
+    if (!f) return;
+    if (f.type && f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) return;
+    if (f.size > MAX_PDF_BYTES) {
+      setTooBig(`${f.name} is ${formatBytes(f.size)}. The limit is 25 MB.`);
       return;
     }
+    setTooBig(null);
+    setRefused(null);
     setFile(f);
-    // A second upload swaps the document but keeps answers already checked;
-    // the new file is uploaded when they submit.
-    if (extracted) {
-      setUploadId(null);
-      return;
-    }
     void readPdf(f);
   }
 
   const values: Record<FieldKey, boolean> = {
-    kind: kind !== "",
+    kind: kind !== "" && (kind !== "other" || kindNote.trim().length >= 3),
     eventName: eventName.trim() !== "",
     date: date !== "",
     sizeId: sizeId !== "",
     location: location.trim() !== "",
+    audienceIds: audienceIds.length > 0,
+    askIds: askIds.length > 0,
     visibility: visibility.length > 0,
     boothSpot: !wantsBooth || boothSpot !== "",
   };
   /** Still empty and not found in the PDF — highlighted until answered. */
   const missing = (key: FieldKey) => !!extracted?.missing.includes(key) && !values[key];
 
-  const wantsCash=askIds.includes("cash");
-  const wantsCodes=askIds.includes("prizes");
+  /** The PDF on the form is one that passed the check. */
+  const pdfOk = file !== null && file === accepted && !reading;
+
   const readyToSend =
-    keyAsk.length>=2 && keyAsk.length<=400 &&
-    (!wantsCash || Number(cash)<=1000000) &&
-    (!wantsCodes || Number(codes)<=100000) && Number(exactGuests)<=1000000 &&
+    pdfOk &&
+    !matching &&
     values.kind &&
     values.eventName &&
     values.date &&
     values.sizeId &&
     values.location &&
-    askIds.length > 0 && (!askIds.includes("other") || note.trim().length >= 2) &&
+    values.audienceIds &&
+    values.askIds &&
+    note.trim().length > 0 &&
+    keyAsk.length <= MAX_ASK &&
     values.visibility &&
     values.boothSpot &&
     /\S+@\S+\.\S+/.test(email);
 
-  const stepDone = [true, file !== null && !reading, readyToSend];
+  const stepDone = [true, pdfOk, readyToSend];
 
   const isLast = step === STEPS.length - 1;
 
@@ -460,17 +552,40 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
         {
           key: "kind",
           label: "Event type",
-          value: kind ? PARTNER_KINDS[kind].label : "",
+          value: matching
+            ? "Finding the closest type…"
+            : !kind || !values.kind
+              ? ""
+              : kind === "other"
+                ? `Other: ${kindNote.trim()}`
+                : PARTNER_KINDS[kind].label +
+                  (kindSuggested ? ` (suggested)\n${kindNote.trim()}` : ""),
+          onDone: () => void matchKind(),
           ai: aiFilled("kind"),
           control: (
-            <Select
-              label="What kind of event?"
-              placeholder="Choose one"
-              options={kindOptions}
-              value={kind}
-              onChange={(id) => setKind(id as PartnerKind)}
-              missing={missing("kind")}
-            />
+            <div className="space-y-3">
+              <Select
+                label="What kind of event?"
+                placeholder="Choose one"
+                options={kindOptions}
+                value={kind}
+                onChange={(id) => {
+                  setKind(id as PartnerKind);
+                  setKindSuggested(false);
+                  if (id !== "other") setKindNote("");
+                }}
+                missing={missing("kind") && kind === ""}
+              />
+              {kind === "other" && (
+                <Field
+                  label="What is it?"
+                  value={kindNote}
+                  onChange={(text) => setKindNote(text.slice(0, 120))}
+                  placeholder="Youth exchange programme"
+                  missing={!values.kind}
+                />
+              )}
+            </div>
           ),
         },
         {
@@ -507,16 +622,17 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
         {
           key: "sizeId",
           label: "Guests",
-          value: exactGuests || sizeOptions.find((o) => o.id === sizeId)?.label || "",
+          value: sizeOptions.find((o) => o.id === sizeId)?.label ?? "",
           ai: aiFilled("sizeId"),
           control: (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Exact guests" value={exactGuests} onChange={v=>{
-                const n=v.replace(/\D/g,""); setExactGuests(n);setSizeId(sizeIdFor(Number(n)));
-              }} placeholder="Enter a count" />
-              <Select label="Or choose a range" placeholder="Choose a range" options={sizeOptions} value={sizeId}
-                onChange={v=>{setSizeId(v);setExactGuests("")}} missing={missing("sizeId")} />
-            </div>
+            <Select
+              label="How many guests?"
+              placeholder="Choose a range"
+              options={sizeOptions}
+              value={sizeId}
+              onChange={setSizeId}
+              missing={missing("sizeId")}
+            />
           ),
         },
         {
@@ -526,7 +642,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
           ai: aiFilled("location"),
           control: (
             <Field
-              label="Venue / location"
+              label="Where is it?"
               value={location}
               onChange={setLocation}
               placeholder="Venue, city"
@@ -535,18 +651,18 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
           ),
         },
         {
-          key: "audienceType",
+          key: "audienceIds",
           label: "Audience",
-          value: audienceType.trim(),
-          ai: aiFilled("audienceType"),
-          optional: true,
+          value: audienceType,
+          ai: aiFilled("audienceIds"),
           control: (
-            <Field
+            <MultiSelect
               label="Who is coming?"
-              optional
-              value={audienceType}
-              onChange={setAudienceType}
-              placeholder="University students, young professionals"
+              placeholder="Select all that apply"
+              options={audienceOptions}
+              selected={audienceIds}
+              onToggle={(id) => setAudienceIds(toggle(audienceIds, id))}
+              missing={missing("audienceIds")}
             />
           ),
         },
@@ -558,12 +674,15 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
       facts: [
         {
           key: "tier",
-          label: "Sponsor package",
-          value: SPONSOR_TIERS.find((o) => o.id === tier)?.label ?? "",
+          label: "Sponsorship",
+          value: [SPONSOR_TIERS.find((o) => o.id === tier)?.label, tierSuggested && "(suggested)"]
+            .filter(Boolean)
+            .join(" "),
+          ai: aiFilled("tier"),
           optional: true,
           control: (
             <div>
-              <p className="text-[12px] font-medium text-ink-2">Sponsor package (optional)</p>
+              <p className="text-[12px] font-medium text-ink-2">Type of sponsorship</p>
               <div className="mt-1.5 grid grid-cols-3 gap-2">
                 {SPONSOR_TIERS.map((o) => {
                   const on = tier === o.id;
@@ -571,9 +690,11 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
                     <button
                       key={o.id}
                       type="button"
-                      disabled={o.id==="in_kind" && wantsCash}
                       aria-pressed={on}
-                      onClick={() => setTier(on ? undefined : o.id)}
+                      onClick={() => {
+                        setTier(on ? undefined : o.id);
+                        setTierSuggested(false);
+                      }}
                       className={cn(
                         "min-h-11 rounded-xl border px-2 text-[13px] transition-colors",
                         on
@@ -591,42 +712,71 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
         },
         {
           key: "askIds",
-          optional:false,
           label: "Key ask",
           value: labelsOf(askOptions, askIds).join(", "),
           ai: aiFilled("askIds"),
           control: (
-            <fieldset className="space-y-3">
-              <legend className="text-xs font-medium text-ink-2">Key ask · Select all that apply</legend>
-              {extracted && <p className="text-xs text-ink-3">Review the selections from your proposal. Untick any alternatives you don’t want to request.</p>}
-              {pdfAsk && note !== pdfAsk && <p className="text-xs text-ink-3">Original PDF request (for reference only) · {pdfAsk}</p>}
-              {askOptions.map(o=><div key={o.id} className="grid items-center gap-2 sm:grid-cols-2">
-                <label className="flex min-h-10 items-center gap-2 text-sm">
-                  <input type="checkbox" className="size-4 accent-brand" checked={askIds.includes(o.id)}
-                    onChange={()=>{
-                      if(o.id==="cash" && !wantsCash && tier==="in_kind") setTier(undefined);
-                      if (askIds.includes(o.id) && note === pdfAsk) setNote("");
-                      setAskIds(toggle(askIds,o.id));
-                    }}/>{o.label}
-                </label>
-                {o.id==="cash" && wantsCash && <Field label="Cash amount (whole USD)" value={cash} placeholder="If known" onChange={v=>{const n=v.replace(/[$, ]/g,"");if(/^\d*$/.test(n))setCash(n)}}/>}
-                {o.id==="prizes" && wantsCodes && <Field label="Number of promo codes" value={codes} placeholder="If known" onChange={v=>{const n=v.replace(/[, ]/g,"");if(/^\d*$/.test(n))setCodes(n)}}/>}
-              </div>)}
-              {((wantsCash && Number(cash)>1000000)||(wantsCodes && Number(codes)>100000)) && <p role="alert">Maximum $1,000,000 cash and 100,000 codes.</p>}
-              {askIds.includes("other") && note.trim().length < 2 && <p className="text-sm text-ink-2">Describe the other support you need in Details.</p>}
-              {keyAsk.length>400 && <p role="alert">Shorten the details by {keyAsk.length-400} characters.</p>}
-            </fieldset>
+            <MultiSelect
+              label="Your key ask"
+              placeholder="Select all that apply"
+              options={askOptions}
+              selected={askIds}
+              onToggle={(id) => setAskIds(toggle(askIds, id))}
+              missing={missing("askIds")}
+            />
           ),
         },
+        ...(wantsCodes
+          ? [
+              {
+                key: "codesAsked",
+                label: "Number of promo codes",
+                value: codeCount > 0 ? codeCount.toLocaleString() : "",
+                ai: aiFilled("codesAsked"),
+                optional: true,
+                control: (
+                  <Field
+                    label="How many promo codes?"
+                    optional
+                    inputMode="numeric"
+                    value={codesAsked}
+                    onChange={(text) => setCodesAsked(text.replace(/[^0-9]/g, "").slice(0, 6))}
+                    placeholder="500"
+                  />
+                ),
+              },
+            ]
+          : []),
+        ...(wantsCash
+          ? [
+              {
+                key: "cashAsked",
+                label: "Cash amount",
+                value: cashAmount > 0 ? `$${cashAmount.toLocaleString("en-US")}` : "",
+                ai: aiFilled("cashAsked"),
+                optional: true,
+                control: (
+                  <Field
+                    label="How much cash? (USD)"
+                    optional
+                    inputMode="numeric"
+                    value={cashAsked}
+                    onChange={(text) => setCashAsked(text.replace(/[^0-9]/g, "").slice(0, 6))}
+                    placeholder="1000"
+                  />
+                ),
+              },
+            ]
+          : []),
         {
           key: "note",
-          optional: !askIds.includes("other"),
           label: "Details",
           value: note.trim(),
           ai: aiFilled("note"),
           control: (
             <TextArea
               label="Details"
+              required
               value={note}
               onChange={setNote}
               placeholder={"• How guests will use the codes\n• Where pickups happen\n• Anything else you need"}
@@ -719,9 +869,12 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
   const gaps = groups.flatMap((g) => g.facts).filter((f) => !f.optional && !f.value);
 
   async function handleSubmit() {
-    if (!file || submitting || !readyToSend) return;
+    if (!file || !upload.current || sending || !readyToSend) return;
 
-    const guests = Number(exactGuests) || sizeOptions.find(s=>s.id===sizeId)?.value || 0;
+    const guests =
+      exactGuests && sizeIdFor(exactGuests) === sizeId
+        ? exactGuests
+        : (sizeOptions.find((s) => s.id === sizeId)?.value ?? 0);
     const input: NewProposal = {
       eventName: eventName.trim(),
       partnerKind: (kind || "other") as PartnerKind,
@@ -729,9 +882,9 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
       date,
       endDate: endDate && endDate !== date ? endDate : undefined,
       location: location.trim(),
-      // Optional on the form, required by the API.
-      audienceType: audienceType.trim() || "Not specified",
+      audienceType,
       audienceSize: guests,
+      audiences: audienceIds,
       keyAsk,
       codesNeeded,
       inReturn: [labelsOf(visibilityOptions, visibility).join(", "), offerNote.trim()]
@@ -746,19 +899,19 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
       summary: summaryValue.trim() || undefined,
     };
 
-    setSubmitting(true);
-    setSubmitError("");
+    setSending(true);
+    setSendError(null);
     try {
-      const saved = await submitProposal(input, file, uploadId ?? undefined);
+      const saved = await submitProposal(input, file, upload.current.id);
       dispatch({ type: "receiveProposals", proposals: [saved] });
       onSubmitted();
     } catch (err) {
-      setSubmitError(
+      setSendError(
         isOffline(err) || !(err instanceof Error)
           ? "Could not reach the server. Your proposal was not sent."
           : err.message
       );
-      setSubmitting(false);
+      setSending(false);
     }
   }
 
@@ -826,7 +979,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
                       Missing a few details?
                     </p>
                     <p className="mt-0.5 text-[12px] leading-relaxed text-ink-2">
-                      Upload what you have anyway — AI flags any missing fields on Step 3 so you can fill them in seconds.
+                      Your PDF needs most of this to be accepted. One or two missing is fine: you can add them on Step 3.
                     </p>
                   </div>
                 </div>
@@ -890,8 +1043,10 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
                   </p>
                   <p className="mt-1 text-[12px] leading-relaxed text-ink-3">
                     {file
-                      ? `${formatBytes(file.size)} · Ready — your reviewed answers stay intact if you swap files`
-                      : "or click to browse from your computer (PDF up to 25 MB, 40 pages)"}
+                      ? pdfOk
+                        ? `${formatBytes(file.size)} · Ready — your reviewed answers stay intact if you swap files`
+                        : formatBytes(file.size)
+                      : "or click to browse from your computer (PDF up to 25 MB)"}
                   </p>
                 </div>
                 <span
@@ -916,14 +1071,62 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
                 />
               </label>
             )}
-            {readError && (
+            {refused && !reading && (
+              <div role="alert" className="rounded-xl border border-danger bg-danger-soft p-3.5">
+                <p className="flex items-center gap-2 text-[13px] font-medium text-danger">
+                  <Icon name="info" size={15} className="shrink-0" />
+                  <span className="min-w-0 break-words">{refused.name} was not accepted</span>
+                </p>
+                <p className="mt-1 text-[13px] text-ink-2">{refused.why}</p>
+                {refused.missing.length > 0 ? (
+                  <>
+                    <p className="mt-2.5 text-[12px] font-medium text-ink">Missing from your PDF</p>
+                    <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                      {refused.missing.map((label) => (
+                        <li
+                          key={label}
+                          className="rounded-md border border-line bg-surface px-2 py-0.5 text-[12px] font-medium text-ink-2"
+                        >
+                          {label}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-2.5 text-[13px] text-ink-2">
+                      Add these to your proposal and upload it again.
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-2.5 text-[13px] text-ink-2">
+                    Upload the proposal for your event as a PDF.
+                  </p>
+                )}
+              </div>
+            )}
+            {tooBig && !reading && (
               <p
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-warn-line bg-warn-soft/60 p-3 text-[13px] text-ink-2"
+                className="flex items-center gap-2 rounded-xl border border-warn-line bg-warn-soft/60 p-3.5 text-[13px] text-ink"
               >
-                <Icon name="info" size={15} className="mt-0.5 shrink-0 text-warn" />
-                {readError}
+                <Icon name="info" size={15} className="shrink-0 text-warn" />
+                {tooBig}
               </p>
+            )}
+            {readError && file && !reading && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-3 rounded-xl border border-warn-line bg-warn-soft/60 p-3.5"
+              >
+                <Icon name="info" size={15} className="shrink-0 text-warn" />
+                <p className="min-w-0 flex-1 text-[13px] text-ink">{readError}</p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon="refresh"
+                  onClick={() => void readPdf(file)}
+                >
+                  Try again
+                </Button>
+              </div>
             )}
           </div>
         </StepCard>
@@ -940,36 +1143,23 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[14px] font-medium text-ink">{file?.name}</p>
                 <p className="text-[12px] text-ink-3">
-                  {extracted?.filled ? `${extracted.filled} fields extracted by EventDesk AI` : "Attached"}
+                  {extracted ? `${extracted.filled} fields extracted by EventDesk AI` : "Attached"}
                 </p>
               </div>
-              {file && <Button variant="secondary" onClick={()=>{
-                if(!window.confirm("Read this PDF again and replace the form answers with the extracted details?")) return;
-                setStep(1);
-                void readPdf(file,uploadId??undefined);
-              }}>Refill from PDF</Button>}
               <Button variant="secondary" icon="refresh" onClick={() => setStep(1)}>
                 Replace
               </Button>
             </div>
           </div>
 
-          {aiNotice && (
-            <p
-              role="status"
-              className="animate-rise flex items-start gap-2 rounded-card border border-info-line bg-info-soft p-3.5 text-[13px] text-ink-2"
-            >
-              <Icon name="info" size={15} className="mt-0.5 shrink-0 text-info" />
-              {aiNotice}
-            </p>
-          )}
-
           {/* The only thing between them and sending: what AI could not find. */}
           {gaps.length > 0 && (
             <div className="animate-rise rounded-card border border-warn-line bg-warn-soft/60 p-3.5">
               <p className="flex items-center gap-2 text-[13px] font-medium text-ink">
                 <Icon name="info" size={15} className="shrink-0 text-warn" />
-                {gaps.length === 1
+                {!extracted
+                  ? "A few details to fill in"
+                  : gaps.length === 1
                   ? "One detail wasn't in your PDF"
                   : `${gaps.length} details weren't in your PDF`}
               </p>
@@ -992,6 +1182,13 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
             </div>
           )}
 
+          {extracted && (
+            <p className="animate-rise flex items-center gap-2 rounded-card border border-info-line bg-info-soft p-3.5 text-[13px] font-medium text-ink">
+              <Icon name="info" size={15} className="shrink-0 text-info" />
+              AI filled this in and can get it wrong. Check it before you submit.
+            </p>
+          )}
+
           {/* The facts themselves: read down the page, tap one to correct it.
               Four short sections stacked would leave a column of white
               beside them, so a wide card pairs them up. */}
@@ -1006,23 +1203,22 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
                 {group.title}
               </h3>
               <div className="divide-y divide-line">
-                {group.facts.map((fact) => ["askIds","location"].includes(fact.key) ? <div key={fact.key} id={"fact-"+fact.key} className="p-4">{fact.control}</div> : (
+                {group.facts.map((fact) => (
                   <FactRow
                     key={fact.key}
                     fact={fact}
                     open={editing === fact.key}
                     onOpen={() => editFact(fact.key)}
-                    onDone={() => setEditing(null)}
+                    onDone={() => {
+                      setEditing(null);
+                      fact.onDone?.();
+                    }}
                   />
                 ))}
               </div>
             </section>
           ))}
           </div>
-
-          <p className="px-1 pb-1 text-[11px] leading-relaxed text-ink-4">
-            Fields extracted from your PDF are ready to edit — please review them before submitting.
-          </p>
         </div>
       )}
 
@@ -1046,7 +1242,7 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
           ) : (
             <p className="hidden items-center gap-1.5 text-[12px] text-ink-3 sm:flex">
               <Icon name="file" size={14} className="text-ink-4" />
-              Format: PDF up to 25 MB · Usually takes seconds, up to 2 minutes
+              Format: PDF up to 25 MB · Takes ~2 minutes
             </p>
           )}
         </div>
@@ -1056,21 +1252,25 @@ export default function OrganizerForm({ accountEmail, onSubmitted }: Props) {
               block
               size="lg"
               icon="send"
-              disabled={!readyToSend || submitting}
+              disabled={!readyToSend || sending}
               onClick={() => void handleSubmit()}
               aria-describedby={readyToSend ? undefined : "submit-blocked"}
               className="sm:w-auto sm:px-7"
             >
-              {submitting ? "Submitting…" : "Submit proposal"}
+              {sending ? "Submitting…" : "Submit proposal"}
             </Button>
-            {submitError && (
-              <p role="alert" className="mt-1.5 text-center text-[12px] text-warn sm:text-right">
-                {submitError}
+            {sendError && (
+              <p role="alert" className="mt-1.5 text-center text-[12px] text-danger sm:text-right">
+                {sendError}
               </p>
             )}
             {!readyToSend && (
               <p id="submit-blocked" className="mt-1.5 text-center text-[12px] text-warn sm:text-right">
-                {gaps.length === 1
+                {gaps.length === 0
+                  ? keyAsk.length > MAX_ASK
+                    ? `Shorten Details by ${keyAsk.length - MAX_ASK} characters`
+                    : "Check your answers first"
+                  : gaps.length === 1
                   ? `Add ${gaps[0]!.label.toLowerCase()} first`
                   : `Add ${gaps.length} missing details first`}
               </p>
@@ -1405,13 +1605,13 @@ function MultiSelect({
         {label}
         {optional && <span className="ml-1.5 font-normal text-ink-4">optional</span>}
       </p>
-      <div className="relative mt-1.5">
+      <div className="mt-1.5">
         <button
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
           className={cn(
-            "flex w-full items-center gap-2 rounded-xl border bg-surface py-2.5 pl-3 pr-9 text-left text-sm transition-colors",
+            "relative flex w-full items-center gap-2 rounded-xl border bg-surface py-2.5 pl-3 pr-9 text-left text-sm transition-colors",
             open ? "border-brand" : missing ? "border-warn bg-warn-soft/40" : "border-line",
             chosen.length ? "text-ink" : "text-ink-4"
           )}
@@ -1428,7 +1628,7 @@ function MultiSelect({
         </button>
 
         {open && (
-          <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 overflow-hidden rounded-xl border border-line bg-surface shadow-lg">
+          <div className="mt-1 overflow-hidden rounded-xl border border-line bg-surface">
             {options.map((opt) => {
               const on = selected.includes(opt.id);
               return (
@@ -1736,6 +1936,7 @@ function Field({
   onChange,
   placeholder,
   type = "text",
+  inputMode,
   optional,
   help,
   missing,
@@ -1745,6 +1946,7 @@ function Field({
   onChange: (value: string) => void;
   placeholder?: string;
   type?: string;
+  inputMode?: "numeric";
   optional?: boolean;
   help?: string;
   missing?: boolean;
@@ -1757,6 +1959,7 @@ function Field({
       </span>
       <input
         type={type}
+        inputMode={inputMode}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}

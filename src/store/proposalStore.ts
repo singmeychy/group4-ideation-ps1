@@ -2,17 +2,14 @@ import { createContext, useContext, type Dispatch } from "react";
 import type {
   Agreement,
   AgreementSection,
-  Attachment,
   OfferTerms,
   Proposal,
   ProposalStatus,
-  Results,
   Scores,
 } from "@/types/proposal";
 import type { Message, Sender } from "@/types/message";
 import { DEFAULT_SCORING, type ScoringConfig } from "@/shared/domain/scoring";
 import type { PastDeal } from "@/data/pastDeals";
-import { audienceSegment } from "@/shared/domain/partner";
 
 /** Opens every organizer's general thread, whatever was said in it since. */
 const GREETING_ID = "m0";
@@ -58,10 +55,8 @@ type Action =
   | { type: "sendBack"; id: string; note: string }
   | { type: "editAgreement"; id: string; sections: AgreementSection[] }
   | { type: "markAgreementReviewed"; id: string }
-  | { type: "attachAgreement"; id: string; file: Attachment }
   | { type: "sendAgreement"; id: string }
   | { type: "signAgreement"; id: string; name: string }
-  | { type: "saveResults"; id: string; results: Omit<Results, "enteredAt"> }
   | { type: "setBudget"; budget: number };
 
 /** Moves a proposal on and remembers when, for the timeline and the KPIs. */
@@ -83,29 +78,6 @@ function message(proposalId: string, from: Sender, text: string): Message {
     from,
     text,
     time: Date.now(),
-  };
-}
-
-/** A signed deal's results, in the shape the estimates learn from. */
-export function dealFromResults(p: Proposal, results: Omit<Results, "enteredAt">): PastDeal {
-  return {
-    id: `d-${p.id}`,
-    name: p.eventName,
-    partnerKind: p.partnerKind,
-    guests: results.attendance || p.audienceSize,
-    audience: audienceSegment(p),
-    visibility: p.visibility,
-    valueGiven: p.offer?.value ?? 0,
-    scheme: {
-      discountId: p.offer?.scheme.discountId ?? "pct30",
-      codes: Math.max(1, p.offer?.scheme.codes ?? results.codesUsed),
-    },
-    results: {
-      codesUsed: results.codesUsed,
-      newUsers: results.newUsers,
-      attendance: results.attendance,
-    },
-    fromPortal: true,
   };
 }
 
@@ -209,13 +181,6 @@ export function reducer(state: State, action: Action): State {
           : p
       );
 
-    case "attachAgreement":
-      return update(state, action.id, (p) =>
-        p.agreement && !p.agreement.sentAt
-          ? { ...p, agreement: { ...p.agreement, file: action.file, reviewedAt: Date.now() } }
-          : p
-      );
-
     case "markAgreementReviewed":
       return update(state, action.id, (p) =>
         p.agreement ? { ...p, agreement: { ...p.agreement, reviewedAt: Date.now() } } : p
@@ -240,20 +205,6 @@ export function reducer(state: State, action: Action): State {
             )
           : p
       );
-
-    case "saveResults": {
-      const p = state.proposals.find((x) => x.id === action.id);
-      if (!p || p.status !== "signed") return state;
-      const deal = dealFromResults(p, action.results);
-      const next = update(state, action.id, (x) => ({
-        ...x,
-        results: { ...action.results, enteredAt: Date.now() },
-      }));
-      return {
-        ...next,
-        pastDeals: [...state.pastDeals.filter((d) => d.id !== deal.id), deal],
-      };
-    }
 
     case "setBudget":
       return { ...state, budget: Math.max(0, action.budget) };
@@ -283,18 +234,7 @@ export function reducer(state: State, action: Action): State {
       const fresh = action.proposals
         .filter((p) => !known.has(p.id))
         .sort((a, b) => b.submittedAt - a.submittedAt);
-      const updated = state.proposals.map((p) => {
-        const next = incoming.get(p.id);
-        if (!next) return p;
-        // Keep local-only attachment preview on an agreement and local results
-        // until the backend has endpoints for them.
-        const agreement =
-          next.agreement && !next.agreement.file && p.agreement?.file
-            ? { ...next.agreement, file: p.agreement.file }
-            : next.agreement;
-        const results = next.results ?? p.results;
-        return { ...next, agreement, results };
-      });
+      const updated = state.proposals.map((p) => incoming.get(p.id) ?? p);
       return {
         ...state,
         proposals: [...fresh, ...updated],
@@ -333,7 +273,9 @@ interface ProposalContextValue extends State {
   markAgreementReviewed: (id: string) => Promise<void>;
   sendAgreement: (id: string) => Promise<void>;
   signAgreement: (id: string, name: string) => Promise<void>;
-  saveResults: (id: string, results: Omit<Results, "enteredAt">) => Promise<void>;
+  uploadAgreement: (id: string, file: File) => Promise<void>;
+  /** `anyway` accepts a report that names another event. */
+  uploadReport: (id: string, file: File, anyway: boolean) => Promise<void>;
   updateScoring: (scoring: ScoringConfig) => Promise<void>;
   /** The last sync failed, so threads may be behind. */
   syncFailed: boolean;

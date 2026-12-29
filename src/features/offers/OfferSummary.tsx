@@ -1,7 +1,7 @@
 import type { OfferTerms, Proposal } from "@/types/proposal";
 import { grabProvides, partnerProvides } from "@/shared/domain/counterproposal";
 import { usd } from "@/shared/domain/promo";
-import { schemeCost } from "@/shared/domain/scheme";
+import { cashOf, codesCost } from "@/shared/domain/scheme";
 import { formatDates } from "@/shared/format/dates";
 import Icon from "@/shared/ui/Icon";
 import { cn } from "@/shared/ui/cn";
@@ -27,12 +27,13 @@ export default function OfferSummary({
 
   return (
     <div className={cn("space-y-3", className)}>
-      {staff && (
+      {staff && s.codes > 0 && (
         <div className="grid grid-cols-2 gap-2 @xl:grid-cols-4">
-          <Figure label="Cash" value={usd(s.cash??0)} />
-          <Figure label="Expected cost" value={usd(schemeCost(s))} />
+          <Figure label="Total budget" value={usd(terms.value)} />
+          {cashOf(s) > 0 && <Figure label="Cash" value={usd(cashOf(s))} />}
+          <Figure label="Expected cost of codes" value={s.useRate > 0 ? usd(codesCost(s)) : "—"} />
           <Figure label="Codes" value={s.codes.toLocaleString()} />
-          <Figure label="Expected use" value={s.codes ? `${Math.round(s.useRate * 100)}%` : "—"} />
+          <Figure label="Expected use" value={`${Math.round(s.useRate * 100)}%`} />
         </div>
       )}
 
@@ -68,10 +69,12 @@ export default function OfferSummary({
         </div>
       </div>
 
-      <p className="flex items-center gap-1.5 text-[12px] text-ink-3">
-        <Icon name="calendar" size={13} className="shrink-0 text-ink-4" />
-        Codes valid {formatDates(s.validFrom, s.validTo)} · {s.rideArea}
-      </p>
+      {s.codes > 0 && (
+        <p className="flex items-center gap-1.5 text-[12px] text-ink-3">
+          <Icon name="calendar" size={13} className="shrink-0 text-ink-4" />
+          Codes valid {formatDates(s.validFrom, s.validTo)} · {s.rideArea}
+        </p>
+      )}
     </div>
   );
 }

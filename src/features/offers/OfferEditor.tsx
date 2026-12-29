@@ -1,34 +1,98 @@
-import type { OfferTerms, Proposal } from "@/types/proposal";
-import type { CounterAsk } from "@/shared/domain/partner";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { OfferTerms, PromoScheme, Proposal } from "@/types/proposal";
+import { guestLabel, type CounterAsk } from "@/shared/domain/partner";
+import type { CashForecastOk, ForecastOk } from "@/features/scoring/forecast";
 import { DISCOUNTS, discountById, usd } from "@/shared/domain/promo";
-import { maxCodes, schemeCost } from "@/shared/domain/scheme";
+import {
+  askedCodes,
+  avgDiscount,
+  cashOf,
+  codesCost,
+  maxCodes,
+  pickedAsks,
+  setCash,
+  setTotal,
+  totalFromParts,
+} from "@/shared/domain/scheme";
 import Icon from "@/shared/ui/Icon";
+import ForecastMath, { CashMath } from "@/features/scoring/ForecastMath";
 import { PanelHead } from "@/features/scoring/AiReview";
 import { AiLabel, Button, Card, FieldLabel } from "@/shared/ui/ui";
 import { inputClass } from "@/shared/ui/styles";
 import { cn } from "@/shared/ui/cn";
 
+/**
+ * The recommended offer, every field editable. One total in two parts: cash,
+ * which Grab pays in full, and codes, which cost only what gets used. A new
+ * total or cash amount re-sizes the codes; a new code count or discount moves
+ * the total. lib/scheme.ts holds those rules.
+ */
 export function OfferEditor({
   proposal: p,
+  guests,
+  onGuests,
+  guestsError,
   terms,
   onChange,
   onReset,
   asks,
+  forecast,
+  cashForecast,
+  rates,
 }: {
   proposal: Proposal;
+  /** The guest count the offer is sized on. */
+  guests: number;
+  onGuests: (guests: number) => void;
+  guestsError: string | null;
   terms: OfferTerms;
   onChange: (terms: OfferTerms) => void;
   onReset: () => void;
   /** Every ask worth making, ticked or not. */
   asks: CounterAsk[];
+  /** The forecast for the chosen discount, when there is one. */
+  forecast: ForecastOk | null;
+  /** What similar events got in cash, when there is a forecast. */
+  cashForecast: CashForecastOk | null;
+  /** What the forecast knows about a discount; null keeps the use rate as is. */
+  rates: ((discountId: string) => Pick<PromoScheme, "useRate" | "avgDiscount">) | null;
 }) {
   const s = terms.scheme;
+  const cash = cashOf(s);
+  const cashAsk = pickedAsks(p.keyAsk).cash;
+  const codesAsked = askedCodes(p);
   const discount = discountById(s.discountId);
-  const cost = schemeCost(s);
-  const max = maxCodes(p, s.perUser);
+  const max = maxCodes({ ...p, audienceSize: guests }, s.perUser);
+  /** Money alone never buys more codes than this. Staff can still type more. */
+  const most = codesAsked ?? max;
+
+  /** Staff typed the number of codes, so the budget did not set it. */
+  const [typed, setTyped] = useState(false);
+  // Open from the start: the amount should be checked, not just taken.
+  const [why, setWhy] = useState(true);
+  const [whyCash, setWhyCash] = useState(true);
+  const byBudget = (next: OfferTerms) => {
+    setTyped(false);
+    onChange(next);
+  };
+
+  /** An offer that was cash alone has no use rate yet, so it is filled in. */
+  const priced: OfferTerms =
+    s.useRate > 0 || !rates ? terms : { ...terms, scheme: { ...s, ...rates(s.discountId) } };
 
   const setScheme = (patch: Partial<OfferTerms["scheme"]>) =>
     onChange({ ...terms, scheme: { ...s, ...patch } });
+
+  const setCodes = (codes: number) => {
+    setTyped(true);
+    onChange(totalFromParts({ ...priced, scheme: { ...priced.scheme, codes } }));
+  };
+
+  function setDiscount(discountId: string) {
+    const next = { ...terms, scheme: { ...s, discountId, ...(rates ? rates(discountId) : {}) } };
+    if (codesAsked) onChange(totalFromParts(next));
+    else byBudget(setTotal(next, terms.value, most));
+  }
 
   function toggleAsk(id: string) {
     onChange({
@@ -38,15 +102,19 @@ export function OfferEditor({
   }
 
   const num = (v: string) => Math.max(0, Number(v.replace(/[^0-9]/g, "")) || 0);
+
   return (
     <Card className="p-5">
       <PanelHead
         icon="ticket"
-        title="Your offer"
-        subtitle="Adjust cash and promo codes independently"
+        title="Offer"
+        subtitle="Cash, promo codes, or a split of both"
         right={
           <button
-            onClick={onReset}
+            onClick={() => {
+              setTyped(false);
+              onReset();
+            }}
             className="inline-flex items-center gap-1 text-[12px] font-medium text-brand-dark hover:underline"
           >
             <Icon name="refresh" size={12} />
@@ -56,15 +124,77 @@ export function OfferEditor({
       />
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <FieldLabel label="Cash sponsorship (USD)" hint="Whole dollars">
-          <input inputMode="numeric" value={s.cash??0} onChange={e=>{if(/^[\d,$ ]*$/.test(e.target.value))setScheme({cash:Math.min(1000000,num(e.target.value))})}} className={inputClass}/>
+        <FieldLabel label="Guests" hint={`proposal says ${guestLabel(p.audienceSize)}`}>
+          <NumberInput
+            value={guests}
+            min={1}
+            onCommit={(n) => {
+              setTyped(false);
+              onGuests(n);
+            }}
+          />
+          {guestsError && (
+            <span role="alert" className="mt-1 block text-[12px] text-danger">
+              {guestsError}
+            </span>
+          )}
         </FieldLabel>
+        <FieldLabel label="Total budget (USD)" hint="cash + codes">
+          <NumberInput value={terms.value} onCommit={(n) => byBudget(setTotal(priced, n, most))} />
+        </FieldLabel>
+      </div>
+
+      <Part icon="wallet" title="Cash" about="Grab pays all of it">
+        <FieldLabel
+          label="Amount (USD)"
+          hint={[
+            cashForecast && `forecast ${usd(cashForecast.amount)}`,
+            cashAsk
+              ? cashAsk.amount
+                ? `proposal asks ${cashAsk.amount}`
+                : "proposal asks for cash, amount not given"
+              : "not asked for",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          className="sm:col-span-2"
+        >
+          <NumberInput value={cash} onCommit={(n) => byBudget(setCash(priced, n, most))} />
+        </FieldLabel>
+
+        {cashForecast && (cashAsk || cash > 0) && (
+          <div className="min-w-0 border-t border-line pt-3 sm:col-span-2">
+            <WhyToggle open={whyCash} onToggle={() => setWhyCash((v) => !v)}>
+              How much cash is fair
+            </WhyToggle>
+            {whyCash && (
+              <div className="mt-3">
+                <CashMath forecast={cashForecast} eventName={p.eventName} />
+              </div>
+            )}
+          </div>
+        )}
+      </Part>
+
+      <Part icon="ticket" title="Promo codes" about="Grab pays only for the ones used">
+        <FieldLabel
+          label="Number of codes"
+          hint={
+            codesAsked
+              ? `proposal asks ${codesAsked.toLocaleString()}`
+              : `max ${max.toLocaleString()} (${s.perUser === 1 ? "one" : s.perUser} per guest)`
+          }
+        >
+          <input
+            inputMode="numeric"
+            value={s.codes}
+            onChange={(e) => setCodes(Math.min(num(e.target.value), 999_999))}
+            className={cn(inputClass, "tnum")}
+          />
+        </FieldLabel>
+
         <FieldLabel label="Discount" hint={`${discount.kind} · cap $${discount.cap}`}>
-          <select
-            value={s.discountId}
-            onChange={(e) => setScheme({discountId:e.target.value})}
-            className={inputClass}
-          >
+          <select value={s.discountId} onChange={(e) => setDiscount(e.target.value)} className={inputClass}>
             {DISCOUNTS.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.label}
@@ -73,54 +203,67 @@ export function OfferEditor({
           </select>
         </FieldLabel>
 
-        <FieldLabel label="Number of codes" hint={`max ${max.toLocaleString()} (${s.perUser === 1 ? "one" : s.perUser} per guest)`}>
-          <input
-            inputMode="numeric"
-            value={s.codes}
-            onChange={(e) => setScheme({ codes: Math.min(100000,max,num(e.target.value)) })}
-            className={cn(inputClass, "tnum")}
-          />
-        </FieldLabel>
+        {s.codes > 0 && (
+          <>
+            <FieldLabel label="Codes per user">
+              <select
+                value={s.perUser}
+                onChange={(e) => setScheme({ perUser: Number(e.target.value) })}
+                className={inputClass}
+              >
+                {[1, 2, 3].map((n) => (
+                  <option key={n} value={n}>
+                    {n === 1 ? "One per user" : `${n} per user`}
+                  </option>
+                ))}
+              </select>
+            </FieldLabel>
 
-        {s.codes>0 && <><FieldLabel label="Codes per user">
-          <select
-            value={s.perUser}
-            onChange={(e) => setScheme({ perUser: Number(e.target.value), codes: Math.min(s.codes,maxCodes(p,Number(e.target.value))) })}
-            className={inputClass}
-          >
-            {[1, 2, 3].map((n) => (
-              <option key={n} value={n}>
-                {n === 1 ? "One per user" : `${n} per user`}
-              </option>
-            ))}
-          </select>
-        </FieldLabel>
+            <FieldLabel label="Ride area">
+              <input
+                value={s.rideArea}
+                onChange={(e) => setScheme({ rideArea: e.target.value })}
+                className={inputClass}
+              />
+            </FieldLabel>
 
-        <FieldLabel label="Valid from">
-          <DateInput
-            value={s.validFrom}
-            max={s.validTo}
-            onChange={(v) => setScheme({ validFrom: v })}
-          />
-        </FieldLabel>
+            <FieldLabel label="Valid from">
+              <DateInput value={s.validFrom} max={s.validTo} onChange={(v) => setScheme({ validFrom: v })} />
+            </FieldLabel>
 
-        <FieldLabel label="Valid to">
-          <DateInput
-            value={s.validTo}
-            min={s.validFrom}
-            onChange={(v) => setScheme({ validTo: v })}
-          />
-        </FieldLabel>
+            <FieldLabel label="Valid to">
+              <DateInput value={s.validTo} min={s.validFrom} onChange={(v) => setScheme({ validTo: v })} />
+            </FieldLabel>
+          </>
+        )}
 
-        <FieldLabel label="Ride area" className="sm:col-span-2">
-          <input
-            value={s.rideArea}
-            onChange={(e) => setScheme({ rideArea: e.target.value })}
-            className={inputClass}
-          />
-        </FieldLabel>
+        {forecast && (
+          <div className="min-w-0 border-t border-line pt-3 sm:col-span-2">
+            <WhyToggle open={why} onToggle={() => setWhy((v) => !v)}>
+              {s.codes > 0 ? "Why this amount" : "What a promo code would cost"}
+            </WhyToggle>
+            {why && (
+              <div className="mt-3">
+                <ForecastMath
+                  forecast={forecast}
+                  eventName={p.eventName}
+                  terms={terms}
+                  codesAsked={codesAsked}
+                  typed={typed}
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </Part>
 
-        </>}
+      <CostBreakdown
+        terms={terms}
+        spread={forecast?.range_pct ?? null}
+        limit={codesAsked ? `the ${codesAsked.toLocaleString()} they asked for` : "one per guest"}
+      />
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <FieldLabel label="Other support (optional)" hint="one per line" className="sm:col-span-2">
           <textarea
             rows={2}
@@ -130,11 +273,6 @@ export function OfferEditor({
             className={cn(inputClass, "resize-none")}
           />
         </FieldLabel>
-      </div>
-
-      <div className="mt-4 rounded-xl bg-canvas p-3 text-sm">
-        {s.codes>0 && !s.useRate ? "Promo estimate unavailable. Check the forecast before sending." :
-        <>{usd(s.cash??0)} cash + {usd(cost-(s.cash??0))} estimated discounts = <strong>{usd(cost)} expected total</strong></>}
       </div>
 
       <p className="mb-2 mt-5 text-[12px] font-medium text-ink-3">
@@ -191,8 +329,8 @@ export function DraftCard({
   drafting: boolean;
   /** The offer changed after the reviewer edited the text by hand. */
   stale: boolean;
-  /** Why the last Regenerate failed, if it did. */
-  error?: string;
+  /** Why the draft did not come back. The text can still be typed by hand. */
+  error?: string | null;
 }) {
   return (
     <Card className="p-3.5">
@@ -212,20 +350,17 @@ export function DraftCard({
         </Button>
       </div>
 
-      {error && !drafting && (
-        <p
-          role="alert"
-          className="mb-2 flex items-center gap-1.5 rounded-lg bg-warn-soft px-2.5 py-1.5 text-[12px] text-warn"
-        >
-          <Icon name="info" size={12} className="shrink-0" />
-          {error}
-        </p>
-      )}
-
       {stale && (
         <p className="mb-2 flex items-center gap-1.5 rounded-lg bg-warn-soft px-2.5 py-1.5 text-[12px] text-warn">
           <Icon name="info" size={12} className="shrink-0" />
           You updated the offer terms after editing this message — click Regenerate to sync.
+        </p>
+      )}
+
+      {error && !drafting && (
+        <p role="alert" className="mb-2 flex items-start gap-1.5 rounded-lg bg-danger-soft px-2.5 py-1.5 text-[12px] text-danger">
+          <Icon name="info" size={12} className="mt-0.5 shrink-0" />
+          {error}
         </p>
       )}
 
@@ -248,6 +383,167 @@ export function DraftCard({
         />
       )}
     </Card>
+  );
+}
+
+const MOST = 1_000_000;
+
+/**
+ * Waits for a pause in typing or for the field to be left, so half a number
+ * is never worked out: "1" on the way to "1,500" would move everything else.
+ */
+function NumberInput({
+  value,
+  min = 0,
+  onCommit,
+}: {
+  value: number;
+  min?: number;
+  onCommit: (n: number) => void;
+}) {
+  /** What is being typed; null when the field shows the figure in use. */
+  const [text, setText] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  // The offer may change during the pause, so the newest handler is the one used.
+  const commit = useRef<(typed: string) => void>(() => {});
+  useEffect(() => {
+    commit.current = (typed) => {
+      clearTimeout(timer.current);
+      const n = Number(typed);
+      if (typed !== "" && n >= min && n <= MOST && n !== value) onCommit(n);
+    };
+  });
+
+  function leave() {
+    if (text !== null) commit.current(text);
+    setText(null);
+  }
+
+  return (
+    <input
+      inputMode="numeric"
+      value={text ?? value}
+      onChange={(e) => {
+        const typed = e.target.value.replace(/[^0-9]/g, "").slice(0, 7);
+        setText(typed);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => commit.current(typed), 800);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") leave();
+      }}
+      onBlur={leave}
+      className={cn(inputClass, "tnum font-medium")}
+    />
+  );
+}
+
+/** Opens and closes the working behind a figure. */
+function WhyToggle({ open, onToggle, children }: { open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="inline-flex items-center gap-1 text-[12px] font-medium text-brand-dark hover:underline"
+    >
+      {children}
+      <Icon name="chevron-down" size={12} className={cn("transition-transform", open && "rotate-180")} />
+    </button>
+  );
+}
+
+/** One half of the offer: cash, or codes. */
+function Part({
+  icon,
+  title,
+  about,
+  children,
+}: {
+  icon: "wallet" | "ticket";
+  title: string;
+  about: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="mt-4 rounded-xl border border-line p-3.5">
+      <h5 className="mb-3 flex flex-wrap items-center gap-x-2 text-[13px] font-medium text-ink">
+        <Icon name={icon} size={14} className="text-ink-4" />
+        {title}
+        <span className="text-[12px] font-normal text-ink-3">{about}</span>
+      </h5>
+      <div className="grid gap-3 sm:grid-cols-2">{children}</div>
+    </section>
+  );
+}
+
+/** What each part should cost and what they come to, with the sum shown. */
+function CostBreakdown({
+  terms,
+  spread,
+  limit,
+}: {
+  terms: OfferTerms;
+  spread: number | null;
+  /** What stops the codes using up the rest of the total, in words. */
+  limit: string;
+}) {
+  const s = terms.scheme;
+  const cash = cashOf(s);
+  const codes = codesCost(s);
+  const known = s.codes === 0 || s.useRate > 0;
+  const total = cash + codes;
+  const each = s.useRate * avgDiscount(s);
+  // Under one code's worth is only rounding.
+  const left = known ? terms.value - total : 0;
+  const near10 = (n: number) => usd(Math.round(n / 10) * 10);
+
+  return (
+    <div className="tnum mt-4 rounded-xl bg-canvas px-3.5 py-3 text-[13px]">
+      <Line label="Cash" how="paid in full" value={usd(cash)} />
+      <Line
+        label="Promo codes"
+        how={
+          s.codes === 0
+            ? "none"
+            : known
+              ? `${s.codes.toLocaleString()} codes × ${(s.useRate * 100).toFixed(1)}% used × $${avgDiscount(s).toFixed(2)}`
+              : "not enough data to estimate the cost of this discount"
+        }
+        value={known ? `${s.codes > 0 ? "≈ " : ""}${usd(codes)}` : "—"}
+      />
+      <div className="mt-2 border-t border-line pt-2">
+        <Line
+          strong
+          label="Expected total"
+          how={
+            known && s.codes > 0 && spread !== null
+              ? `likely ${near10(cash + codes * (1 - spread))} – ${near10(cash + codes * (1 + spread))}`
+              : ""
+          }
+          value={known ? `${s.codes > 0 ? "≈ " : ""}${usd(total)}` : `${usd(cash)} + codes`}
+        />
+      </div>
+      {left > Math.max(each, 1) && (
+        <p className="mt-2 flex items-start gap-1.5 text-[12px] text-warn">
+          <Icon name="info" size={12} className="mt-0.5 shrink-0" />
+          {each > 0
+            ? `${usd(left)} of the total is not used: codes stop at ${limit}. Lower the total, add cash, or type more codes.`
+            : `${usd(left)} of the total is not used. Lower the total or add cash.`}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Line({ label, how, value, strong }: { label: string; how: string; value: string; strong?: boolean }) {
+  return (
+    <p className={cn("flex flex-wrap items-baseline gap-x-2 py-0.5", strong ? "font-medium text-ink" : "text-ink-2")}>
+      <span>{label}</span>
+      <span className="text-[12px] font-normal text-ink-3">{how}</span>
+      <span className="ml-auto font-medium text-ink">{value}</span>
+    </p>
   );
 }
 

@@ -1,8 +1,7 @@
-> **EventDesk V2 update** · Use `VITE_API_URL=http://localhost:3000/api` for local Nest.
-> The staff portal calls `POST /api/forecast/sponsorship` with synthetic V2 history.
-> Run Docker Compose in the backend's `eventdesk-ai` folder on port 8001.
-> Nest needs `MODEL_URL=http://localhost:8001` and the same private `AI_SERVICE_KEY` as EventDesk AI.
-> The standalone forecast page uses a V2 percentage-discount sample. Older model setup instructions below are historical.
+> **EventDesk V3 update** · Use `VITE_API_URL=http://localhost:3000/api` for local Nest.
+> Staff forecasts come from `GET /api/proposals/:id/estimate` and `/estimate/cash`, on the past events in the database.
+> Nest needs `MODEL_URL=http://localhost:8001` and the same private `AI_SERVICE_KEY` as EventDesk AI (Docker Compose in the backend's `eventdesk-ai` folder).
+> Anything below about mock data or in-memory logic is historical.
 
 # Grab Event Partner Portal — prototype
 

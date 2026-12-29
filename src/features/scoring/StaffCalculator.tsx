@@ -1,15 +1,13 @@
-import { useMemo, useState } from "react";
+import { useRef, useState } from "react";
 import { useProposals } from "@/store/proposalStore";
-import { useSponsorship } from "./useSponsorship";
 import type { OfferTerms, Proposal, ProposalStatus } from "@/types/proposal";
-import { recommendScheme, schemeCost, describeOffer } from "@/shared/domain/scheme";
-import { usd } from "@/shared/domain/promo";
-import { PARTNER_KINDS, askById, proposalRef, type CounterAsk } from "@/shared/domain/partner";
+import { useOfferBasis, type OfferBasis } from "@/features/scoring/offerBasis";
+import { costLabel, offerLabel, pickedAsks } from "@/shared/domain/scheme";
+import { PARTNER_KINDS, askById, guestLabel, proposalRef, type CounterAsk } from "@/shared/domain/partner";
 import { inReview, staffStatus } from "@/shared/domain/status";
 import { countdown, daysUntil, eventOver, formatDates, formatDay } from "@/shared/format/dates";
 import { OfferEditor } from "@/features/offers/OfferEditor";
-
-import { SponsorshipBudget } from "@/features/scoring/SponsorshipBudget";
+import { BudgetCard } from "@/features/scoring/AiReview";
 import Icon from "@/shared/ui/Icon";
 import { Badge, Button, Card } from "@/shared/ui/ui";
 import { cn } from "@/shared/ui/cn";
@@ -89,7 +87,7 @@ function EventFacts({ proposal: p }: { proposal: Proposal }) {
       </span>
       <span className="inline-flex items-center gap-1.5">
         <Icon name="users" size={14} className="text-ink-4" />
-        {p.audienceSize.toLocaleString()} guests · {PARTNER_KINDS[p.partnerKind].short.toLowerCase()}
+        {guestLabel(p.audienceSize)} guests · {PARTNER_KINDS[p.partnerKind].short.toLowerCase()}
       </span>
       <span className="inline-flex min-w-0 items-center gap-1.5">
         <Icon name="location" size={14} className="shrink-0 text-ink-4" />
@@ -260,11 +258,9 @@ function OfferRow({
           <p className="truncate text-[12px] text-ink-3">{p.contactEmail}</p>
         </div>
         <p className={cn("tnum truncate text-[13px]", s ? "text-ink" : "text-ink-4")}>
-          {s
-            ? describeOffer(s)
-            : "Not started"}
+          {s ? offerLabel(s).split(", up to")[0] : "Not started"}
         </p>
-        <p className="tnum text-[13px] text-ink">{s && (!s.codes || s.useRate) ? `≈ ${usd(schemeCost(s))}` : "—"}</p>
+        <p className="tnum text-[13px] text-ink">{s ? costLabel(s) : "—"}</p>
         <div className="min-w-0">
           <p
             className={cn(
@@ -281,44 +277,62 @@ function OfferRow({
   );
 }
 
-function Calculator({
-  proposal,
-  saved,
-  onSave,
-}: {
+interface CalculatorProps {
   proposal: Proposal;
   saved?: OfferTerms;
   onSave: (terms: OfferTerms | undefined) => void;
-}) {
-  const rec = useMemo(()=>recommendScheme(proposal),[proposal]);
+}
+
+/** The builder starts from the forecast, so it waits for it. */
+function Calculator(props: CalculatorProps) {
+  const basis = useOfferBasis(props.proposal);
+  return basis.loading ? (
+    <Card className="p-5 text-[13px] text-ink-3">Working out the forecast…</Card>
+  ) : (
+    <Builder {...props} basis={basis} />
+  );
+}
+
+function Builder({ proposal, saved, onSave, basis }: CalculatorProps & { basis: OfferBasis }) {
   const reviewing = inReview(proposal.status);
 
   // Starts from what was set here before, else the last offer on the table
   // (a countered proposal), else the AI's recommendation.
-  const {price,data,error,retry}=useSponsorship(proposal);
-  const [raw, setLocal] = useState<OfferTerms>(() => {
+  const [terms, setLocal] = useState<OfferTerms>(() => {
     if (saved) return saved;
     if (proposal.offer) {
       const { value, scheme, asks, inKind } = proposal.offer;
       return { value, scheme, asks, inKind };
     }
-    return rec.terms;
+    return basis.terms;
   });
-  const terms=reviewing ? price(raw) : raw;
-  const promo=data?.promo_options[terms.scheme.discountId];
-  const priced=!terms.scheme.codes || terms.scheme.useRate>0;
   // Only an open review has an offer still to send.
+  const latest = useRef(terms);
   const setTerms = (next: OfferTerms) => {
-    if (!reviewing) return;
+    latest.current = next;
     setLocal(next);
-    onSave(price(next));
+    if (reviewing) onSave(next);
   };
+
+  /** Only the last change asked for counts, whichever answers first. */
+  const asked = useRef(0);
+  const [failed, setFailed] = useState(false);
+  async function resize(work: Promise<OfferTerms>) {
+    const turn = ++asked.current;
+    setFailed(false);
+    try {
+      const next = await work;
+      if (turn === asked.current) setTerms(next);
+    } catch {
+      if (turn === asked.current) setFailed(true);
+    }
+  }
 
   // Every ask the AI suggested, plus any carried over from an earlier offer.
   const asks: CounterAsk[] = [
-    ...rec.asks,
+    ...basis.asks,
     ...terms.asks
-      .filter((id) => !rec.asks.some((a) => a.id === id))
+      .filter((id) => !basis.asks.some((a) => a.id === id))
       .map((id) => askById(id))
       .filter((a) => a !== undefined),
   ];
@@ -326,17 +340,16 @@ function Calculator({
   return (
     <div className="grid gap-4">
       <div className="min-w-0 space-y-4">
-        {error ? <Card className="p-5">{error} <button onClick={retry}>Retry</button></Card>
-         : !data ? <Card className="p-5">Calculating sponsorship…</Card>
-         : data.budget.status==="ok" ? <SponsorshipBudget budget={data.budget} source={data.history_source} guests={proposal.audienceSize} offer={priced && terms.value ? terms.value : null}/>
-         : <Card className="p-5">Three comparable events needed. Found {data.budget.events_available}.</Card>}
-        {terms.scheme.codes>0 && promo?.status==="ok" && <Card className="p-5 text-sm">
-          <h4 className="font-medium">Promo code estimate</h4>
-          <p className="my-2">{terms.scheme.codes} codes × {(100*promo.use_rate).toFixed(1)}% used × ${promo.avg_discount.toFixed(2)} per use ≈ {usd(terms.scheme.codes*promo.use_rate*promo.avg_discount)}</p>
-          <details><summary className="cursor-pointer text-brand-dark">Similar events with this discount</summary>
-            {promo.closest_events.map(e=><p className="mt-2" key={e.event_id}>{e.event_name} · {e.codes_claimed}/{e.codes_issued} used · ${e.total_discount_cost.toFixed(2)}</p>)}
-          </details>
-        </Card>}
+          <BudgetCard
+            terms={terms}
+            suggested={basis.suggested(terms.scheme.discountId)}
+            forecast={basis.forecast(terms.scheme.discountId)}
+            reason={basis.reason(terms.scheme.discountId)}
+            onRetry={basis.retry}
+            cashAsk={pickedAsks(proposal.keyAsk).cash}
+            cashForecast={basis.cash}
+            cashReason={basis.cashReason}
+          />
       </div>
       <div className="min-w-0 space-y-2">
         {!reviewing && (
@@ -347,13 +360,21 @@ function Calculator({
               : "Declined · read-only, changes won't be saved"}
           </p>
         )}
-        <fieldset disabled={!reviewing}><OfferEditor
+        <fieldset disabled={!reviewing}>
+        <OfferEditor
           proposal={proposal}
+          guests={basis.guests}
+          onGuests={(n) => void resize(basis.changeGuests(n, () => latest.current))}
+          guestsError={failed ? "The forecast did not update. Try again." : null}
           terms={terms}
           onChange={setTerms}
-          onReset={() => setTerms(rec.terms)}
+          onReset={() => void resize(basis.reset())}
           asks={asks}
-        /></fieldset>
+          forecast={basis.forecast(terms.scheme.discountId)}
+          cashForecast={basis.cash}
+          rates={basis.rates}
+        />
+        </fieldset>
       </div>
     </div>
   );

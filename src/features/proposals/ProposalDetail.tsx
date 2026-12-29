@@ -1,18 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useProposals } from "@/store/proposalStore";
 import type { OfferTerms, PromoScheme, Proposal } from "@/types/proposal";
-import { estimateScores } from "@/shared/domain/score";
-import { useSponsorship } from '@/features/scoring/useSponsorship';
-import { recommendScheme, schemeCost, describeOffer } from "@/shared/domain/scheme";
-import { draftCounterproposal } from "@/shared/domain/counterproposal";
-import { draftOfferMessage, openDeck } from "@/features/proposals/proposalsApi";
-import { isOffline } from "@/shared/api/api";
-import { inReview, reachedAt } from "@/shared/domain/status";
-import { PARTNER_KINDS, proposalRef } from "@/shared/domain/partner";
+import type { CashForecastOk } from "@/features/scoring/forecast";
 import { usd } from "@/shared/domain/promo";
+import { estimateScores } from "@/shared/domain/score";
+import { useOfferBasis } from "@/features/scoring/offerBasis";
+import { useAiDraft } from "@/features/offers/aiDraft";
+import { isOffline } from "@/shared/api/api";
+import { askedCash, cashOf, costLabel, hasOffer, cashOnly, offerLabel, pickedAsks } from "@/shared/domain/scheme";
+import { inReview, reachedAt } from "@/shared/domain/status";
+import { PARTNER_KINDS, guestLabel, proposalRef } from "@/shared/domain/partner";
 import { formatDates, formatDay } from "@/shared/format/dates";
 import Icon from "@/shared/ui/Icon";
 import { Button, Card } from "@/shared/ui/ui";
+import DeckPopup from "@/features/proposals/DeckPopup";
 import { ReadingCard } from "@/features/scoring/AiReview";
 import { DraftCard } from "@/features/offers/OfferEditor";
 import type { StaffSection } from "@/features/staff/StaffNav";
@@ -51,15 +52,17 @@ export default function ProposalDetail({
     sendOffer: sendOfferAction,
     declineProposal,
   } = useProposals();
+  const basis = useOfferBasis(proposal);
+  const [deckOpen, setDeckOpen] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
-  const [openingDeck, setOpeningDeck] = useState(false);
   const [actionFailure, setActionFailure] = useState<{ id: string; text: string } | null>(null);
   const actionError = actionFailure?.id === proposal.id ? actionFailure.text : "";
 
   // A proposal arrives unread; the pause stands in for the AI reading it.
   // Everything the organizer typed is shown at once — only the AI waits.
-  const reading = !proposal.scores;
+  const unscored = !proposal.scores;
+  const reading = unscored || basis.loading;
   const reviewing = inReview(proposal.status);
 
   useEffect(() => {
@@ -68,62 +71,40 @@ export default function ProposalDetail({
   }, [proposal.id, startReview]);
 
   useEffect(() => {
-    if (!reading) return;
+    if (!unscored) return;
     const timer = setTimeout(
       () => void setScores(proposal.id, estimateScores(proposal)).catch(() => undefined),
       1800
     );
     return () => clearTimeout(timer);
-  }, [reading, proposal, setScores]);
+  }, [unscored, proposal, setScores]);
 
   useEffect(() => {
     body.current?.scrollTo({ top: 0 });
   }, [proposal.id]);
 
-  const rec = useMemo(()=>recommendScheme(proposal),[proposal]);
-
   // A countered or sent-back offer starts from what was last on the table.
   const startTerms = (): OfferTerms => {
-    if (!proposal.offer) return rec.terms;
+    if (!proposal.offer) return basis.terms;
     const { value, scheme, asks, inKind } = proposal.offer;
     return { value, scheme, asks, inKind };
   };
-  const {price,data}=useSponsorship(proposal);
-  const base=calcTerms ?? startTerms();
-  const terms=reviewing ? price(base) : base;
-  const promo=data?.promo_options[terms.scheme.discountId];
+  const terms = calcTerms ?? startTerms();
 
   // The draft follows the offer until the reviewer types in it.
-  const [custom, setCustom] = useState<{ text: string; terms: string } | null>(null);
-  const [drafting, setDrafting] = useState(false);
-  /** Why the AI draft failed, for this proposal only; the text already there stays. */
-  const [draftFailure, setDraftFailure] = useState<{ id: string; text: string } | null>(null);
-  const draftError = draftFailure?.id === proposal.id ? draftFailure.text : "";
-  const generated = draftCounterproposal(proposal, terms, 0);
-  const draft = custom?.text ?? generated;
-  const stale = custom !== null && custom.terms !== JSON.stringify(terms);
+  const ai = useAiDraft(proposal, terms, reviewing && !reading && hasOffer(terms));
+  const draft = ai.text;
 
-  /** Asks the AI (through the backend) for a new draft. */
-  async function regenerate() {
-    setDrafting(true);
-    setDraftFailure(null);
-    try {
-      const message = await draftOfferMessage(proposal.id, terms);
-      setCustom({ text: message, terms: JSON.stringify(terms) });
-    } catch (err) {
-      setDraftFailure({
-        id: proposal.id,
-        text:
-          isOffline(err) || !(err instanceof Error)
-            ? "Could not reach the server. The draft below is unchanged."
-            : err.message,
-      });
-    } finally {
-      setDrafting(false);
-    }
-  }
+  const headline = askHeadline(proposal.keyAsk);
 
+  // The offer to show: what was sent, or what is still being worked out.
+  const shown = proposal.offer && !reviewing ? proposal.offer.scheme : terms.scheme;
 
+  // Closing the document is what counts as having read it.
+  const closeDeck = useCallback(() => {
+    setDeckOpen(false);
+    void markDeckRead(proposal.id).catch(() => undefined);
+  }, [markDeckRead, proposal.id]);
 
   async function sendOffer() {
     if (saving) return;
@@ -146,26 +127,6 @@ export default function ProposalDetail({
       });
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function handleOpenDeck() {
-    if (openingDeck) return;
-    setOpeningDeck(true);
-    setActionFailure(null);
-    try {
-      await openDeck(proposal.id);
-      void markDeckRead(proposal.id).catch(() => undefined);
-    } catch (err) {
-      setActionFailure({
-        id: proposal.id,
-        text:
-          isOffline(err) || !(err instanceof Error)
-            ? "Could not reach the server to open the deck."
-            : err.message,
-      });
-    } finally {
-      setOpeningDeck(false);
     }
   }
 
@@ -202,7 +163,7 @@ export default function ProposalDetail({
             <Fact icon="calendar">{formatDates(proposal.date, proposal.endDate)}</Fact>
             <Fact icon="location">{proposal.location}</Fact>
             <Fact icon="users">
-              {proposal.audienceSize.toLocaleString()} guests ·{" "}
+              {guestLabel(proposal.audienceSize)} guests ·{" "}
               {PARTNER_KINDS[proposal.partnerKind].label.toLowerCase()}
             </Fact>
             <Fact icon="chat">{proposal.contactEmail}</Fact>
@@ -219,19 +180,6 @@ export default function ProposalDetail({
           </div>
         )}
 
-        {/* The organizer's own write-up, when they left one. */}
-        {proposal.summary && (
-          <div className="rounded-xl border border-line bg-surface p-3.5 shadow-soft">
-            <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-4">
-              <Icon name="chat" size={13} />
-              In the organizer's words
-            </p>
-            <p className="mt-1.5 whitespace-pre-line text-[13px] leading-relaxed text-ink-2">
-              {proposal.summary}
-            </p>
-          </div>
-        )}
-
         {/* The trade at a glance — what goes out against what comes back. */}
         <div className="grid min-w-0 gap-2.5 sm:grid-cols-2">
           <div className="rounded-xl border border-line bg-surface p-3.5 shadow-soft">
@@ -239,10 +187,13 @@ export default function ProposalDetail({
               <Icon name="wallet" size={13} />
               Key ask
             </p>
-            <p className="tnum mt-1 text-xl font-medium text-ink">
-              {proposal.keyAsk.split(" — ")[0]}
-            </p>
-            <Bullets items={splitList(proposal.keyAsk.split(" — ").slice(1).join(" — "))} />
+            {/* Only what the organizer asked for. Grab's own numbers are in the offer. */}
+            <p className="tnum mt-1 text-xl font-medium text-ink">{headline}</p>
+            <Bullets
+              items={splitList(proposal.keyAsk).filter(
+                (item) => item !== headline && !IN_HEADLINE.test(item)
+              )}
+            />
           </div>
           <div className="rounded-xl border border-brand-line bg-brand-soft p-3.5">
             <p className="flex items-center gap-1.5 text-[11px] font-medium text-brand-dark">
@@ -250,7 +201,7 @@ export default function ProposalDetail({
               Grab gets back
             </p>
             <p className="tnum mt-1 text-xl font-medium text-ink">
-              {proposal.audienceSize.toLocaleString()} guests
+              {guestLabel(proposal.audienceSize)} guests
             </p>
             <Bullets
               items={[
@@ -263,35 +214,39 @@ export default function ProposalDetail({
         </div>
 
         {/* The document — one quiet row, flagged only while unread. */}
-        <Card
+        <button
+          type="button"
+          onClick={() => setDeckOpen(true)}
+          aria-label={`Open ${proposal.attachment.name}`}
           className={cn(
-            "flex flex-wrap items-center gap-3 p-3",
-            !proposal.deckReadAt && "border-warn/40 bg-warn-soft/40"
+            "flex w-full items-center gap-3 rounded-card border p-3 text-left shadow-soft transition-colors",
+            proposal.deckReadAt
+              ? "border-line bg-surface hover:border-brand-line"
+              : "border-warn/40 bg-warn-soft/40 hover:border-warn"
           )}
         >
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-muted-soft text-ink-3">
             <Icon name="file" size={17} />
           </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-medium text-ink">{proposal.attachment.name}</p>
-            <p className="mt-0.5 text-[12px]">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-medium text-ink">{proposal.attachment.name}</span>
+            <span className="mt-0.5 block text-[12px]">
               {proposal.deckReadAt ? (
                 <span className="text-brand-dark">Opened {readWhen(proposal.deckReadAt)}</span>
               ) : (
                 <span className="font-medium text-warn">Nobody has opened it</span>
               )}
-            </p>
-          </div>
-          <Button
-            size="sm"
-            variant="primary"
-            icon="external"
-            disabled={openingDeck}
-            onClick={() => void handleOpenDeck()}
-          >
-            {openingDeck ? "Opening…" : "Open deck"}
-          </Button>
-        </Card>
+            </span>
+          </span>
+          <Icon name="external" size={16} className="shrink-0 text-ink-4" />
+        </button>
+        {deckOpen && (
+          <DeckPopup
+            file={proposal.attachment}
+            fallback={submittedText(proposal)}
+            onClose={closeDeck}
+          />
+        )}
 
         {/* Is it fair, and can we trust them — the AI's work, after the facts. */}
         {reading ? (
@@ -299,7 +254,8 @@ export default function ProposalDetail({
         ) : (
           <>
             <OfferCard
-              scheme={proposal.offer && !reviewing ? proposal.offer.scheme : terms.scheme}
+              scheme={shown}
+              untouched={reviewing && !calcTerms}
               status={
                 reviewing
                   ? { label: calcTerms ? "Draft · edited" : "Draft", tone: "muted" }
@@ -307,7 +263,17 @@ export default function ProposalDetail({
                     ? { label: `Sent ${formatShort(proposal.offer.sentAt)}`, tone: "brand" }
                     : { label: "Not sent", tone: "muted" }
               }
-              basedOn={terms.scheme.codes && promo?.status==="ok" ? promo.closest_events.length : 0}
+              basedOn={basis.basedOn(shown.discountId)}
+              note={
+                !reviewing
+                  ? null
+                  : cashOnly(shown)
+                    ? basis.cashReason
+                    : (basis.reason(shown.discountId) ??
+                      (pickedAsks(proposal.keyAsk).cash ? basis.cashReason : null))
+              }
+              cashForecast={basis.cash}
+              cashAsked={askedCash(proposal)}
               action={proposal.offer && !reviewing ? "View offer" : "Build offer"}
               onOpen={onOpenCalculator}
             />
@@ -319,11 +285,11 @@ export default function ProposalDetail({
           <>
             <DraftCard
               text={draft}
-              onChange={(text) => setCustom({ text, terms: JSON.stringify(terms) })}
-              onRegenerate={() => void regenerate()}
-              drafting={drafting}
-              stale={stale}
-              error={draftError}
+              onChange={ai.edit}
+              onRegenerate={ai.regenerate}
+              drafting={ai.drafting}
+              error={ai.error}
+              stale={ai.stale}
             />
           </>
         )}
@@ -342,7 +308,7 @@ export default function ProposalDetail({
             <Button
               className="min-w-[180px] flex-[2]"
               icon="send"
-              disabled={reading || drafting || saving || !draft.trim() || (!terms.scheme.codes && !terms.scheme.cash && !terms.inKind.some(x=>x.trim())) || (terms.scheme.codes>0 && !terms.scheme.useRate) || stale}
+              disabled={reading || saving || ai.drafting || ai.stale || draft.trim().length < 10 || !hasOffer(terms)}
               onClick={() => void sendOffer()}
             >
               {saving ? "Sending…" : "Send"}
@@ -355,13 +321,7 @@ export default function ProposalDetail({
             >
               Chat
             </Button>
-            <Button
-              className="flex-1"
-              variant="danger"
-              icon="x"
-              disabled={reading || saving}
-              onClick={() => void decline()}
-            >
+            <Button className="flex-1" variant="danger" icon="x" disabled={reading || saving} onClick={() => void decline()}>
               Decline
             </Button>
           </div>
@@ -441,6 +401,18 @@ function Fact({ icon, children }: { icon: "calendar" | "location" | "users" | "c
   );
 }
 
+/** The answers as submitted, for a proposal with no document to open. */
+const submittedText = (p: Proposal) =>
+  [
+    p.eventName,
+    `${formatDates(p.date, p.endDate)}\n${p.location}\n${guestLabel(p.audienceSize)} guests${p.audienceType ? ` · ${p.audienceType}` : ""}`,
+    p.summary,
+    `Key ask: ${p.keyAsk}`,
+    `Grab gets back: ${p.inReturn}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
 function readWhen(time: number): string {
   const mins = Math.round((Date.now() - time) / 60000);
   if (mins < 1) return "just now";
@@ -453,31 +425,51 @@ function readWhen(time: number): string {
 /** The offer in one card: the scheme, what it should cost, and the way in to change it. */
 function OfferCard({
   scheme,
+  untouched,
   status,
   basedOn,
+  note,
+  cashForecast,
+  cashAsked,
   action,
   onOpen,
 }: {
   scheme: PromoScheme;
+  /** Still the suggestion: staff have not set or sent an offer. */
+  untouched: boolean;
   status: { label: string; tone: "brand" | "muted" };
   basedOn: number;
+  /** Why there is no forecast behind it. */
+  note: string | null;
+  /** What similar events got in cash. */
+  cashForecast: CashForecastOk | null;
+  /** The amount in the proposal, when it gives one. */
+  cashAsked: number | undefined;
   /** "Build offer" before it is sent, "View offer" after. */
   action: string;
   onOpen: () => void;
 }) {
-  const tiles = [
-    { label: "Expected use", value: scheme.codes && scheme.useRate ? `~${Math.round(scheme.useRate * 100)}%` : "—" },
-    { label: "Expected cost", value: scheme.codes && !scheme.useRate ? "—" : `≈ ${usd(schemeCost(scheme))}` },
-    { label: "Based on", value: basedOn ? `${basedOn} event${basedOn === 1 ? "" : "s"}` : "—" },
-  ];
+  const events = (n: number) => (n ? `${n} event${n === 1 ? "" : "s"}` : "—");
+  const tiles = cashOnly(scheme)
+    ? [
+        { label: "Cash forecast", value: cashForecast ? usd(cashForecast.amount) : "—" },
+        { label: "They asked for", value: cashAsked ? usd(cashAsked) : "—" },
+        { label: "Based on", value: events(cashForecast?.closest_events.length ?? 0) },
+      ]
+    : [
+        { label: "Expected use", value: scheme.useRate > 0 ? `~${Math.round(scheme.useRate * 100)}%` : "—" },
+        { label: "Expected cost", value: costLabel(scheme) },
+        { label: "Based on", value: events(basedOn) },
+      ];
   return (
     <Card className="p-4">
-      <div className="flex items-start gap-3">
+      <div className={cn("flex gap-3", untouched && cashOnly(scheme) ? "items-center" : "items-start")}>
         <div className="min-w-0 flex-1">
           <p className="text-[13px] text-ink-3">Offer</p>
-          <p className="tnum mt-0.5 text-[17px] font-semibold text-ink">
-            {describeOffer(scheme)}
-          </p>
+          {/* Suggested cash is left to the tiles. An amount staff set or sent is always shown. */}
+          {!(untouched && cashOnly(scheme)) && (
+            <p className="tnum mt-0.5 text-[17px] font-semibold text-ink">{offerLabel(scheme)}</p>
+          )}
         </div>
         <span
           className={cn(
@@ -498,6 +490,14 @@ function OfferCard({
         ))}
       </div>
 
+      {!cashOnly(scheme) && cashOf(scheme) > 0 && cashForecast && (
+        <p className="tnum mt-3 text-[13px] text-ink-3">
+          Cash forecast {usd(cashForecast.amount)}
+          {cashAsked ? `, they asked for ${usd(cashAsked)}` : ""}
+        </p>
+      )}
+      {note && <p className="mt-3 text-[13px] text-ink-3">{note}</p>}
+
       <Button variant="secondary" icon="calculator" block className="mt-3" onClick={onOpen}>
         {action}
       </Button>
@@ -512,12 +512,32 @@ function formatShort(time: number): string {
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
-/** "a, b, c" as separate items, blanks dropped. */
+/** "a, b, c" as separate items. Commas in "1,500" or inside brackets stay. */
 const splitList = (text?: string) =>
   (text ?? "")
-    .split(/,|\n|—/)
+    .split(/,(?!\d{3})(?![^(]*\))|\n|—/)
     .map((s) => s.replace(/^[\s•\-*]+/, "").trim())
     .filter(Boolean);
+
+const PICKUP = "Pickup & drop-off point";
+
+/** Asks the headline already says, so the list below does not repeat them. */
+const IN_HEADLINE = /^(promo codes for guests(: [\d,]+)?|cash sponsorship(: \$[\d,]+)?|something else)$/i;
+
+/**
+ * "5,000 promo codes", "$1,000 cash", or both. The number is only ever
+ * the organizer's own; without one it names the ask and gives no figure.
+ * With neither it is the pickup point, or an other request told in the list.
+ */
+function askHeadline(keyAsk: string): string {
+  const { codes, cash } = pickedAsks(keyAsk);
+  const parts = [
+    codes && (codes.amount ? `${codes.amount} promo codes` : "Promo codes"),
+    cash && (cash.amount ? `${cash.amount} cash` : "Cash sponsorship"),
+  ].filter(Boolean);
+  if (parts.length) return parts.join(" + ");
+  return keyAsk.startsWith(PICKUP) ? PICKUP : "Other request";
+}
 
 /** The trade cards' details, one point per line. */
 function Bullets({ items }: { items: string[] }) {

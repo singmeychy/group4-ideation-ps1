@@ -38,8 +38,8 @@ export function supportRequest(ids: string[], cash: string, codes: string, note:
   const asks = askOptions
     .filter((o) => ids.includes(o.id))
     .map((o) => {
-      if (o.id === "cash" && Number(cash) > 0) return o.label + ": $" + Number(cash);
-      if (o.id === "prizes" && Number(codes) > 0) return o.label + ": " + Number(codes);
+      if (o.id === "cash" && Number(cash) > 0) return o.label + ": $" + Number(cash).toLocaleString("en-US");
+      if (o.id === "prizes" && Number(codes) > 0) return o.label + ": " + Number(codes).toLocaleString("en-US");
       return o.label;
     });
   return {

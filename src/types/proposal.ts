@@ -77,8 +77,6 @@ export interface Attachment {
  * agreement; it never creates codes — Grab does that in its own systems.
  */
 export interface PromoScheme {
-  cash?: number;
-  avgDiscount?: number;
   /** One of DISCOUNTS in lib/promo.ts. */
   discountId: string;
   codes: number;
@@ -90,11 +88,15 @@ export interface PromoScheme {
   perUser: number;
   /** Share of codes expected to be used, learned from similar past deals. */
   useRate: number;
+  /** USD an average used code costs, when a forecast worked it out. */
+  avgDiscount?: number;
+  /** USD of cash sponsorship, on its own or beside the codes. */
+  cash?: number;
 }
 
 /** The terms on the table — recommended by the AI, edited and sent by staff. */
 export interface OfferTerms {
-  /** USD the reviewer decided the proposal merits. */
+  /** The total budget in USD: the cash and what the codes should cost. */
   value: number;
   scheme: PromoScheme;
   /** Counter-ask ids — what Grab asks back (see counterAsks in partner.ts). */
@@ -137,13 +139,25 @@ export interface Agreement {
   file?: Attachment;
 }
 
-/** What actually happened, entered by staff after a signed event. */
+/** One code type in Grab's redemption report. */
+export interface ReportRow {
+  /** As the report prints it. */
+  label: string;
+  /** Null when it is not a code type the forecast knows. */
+  discountId: string | null;
+  issued: number;
+  claimed: number;
+  /** USD the claimed codes cost Grab. */
+  cost: number;
+}
+
+/** What actually happened, from the redemption report of a signed event. */
 export interface Results {
-  attendance: number;
+  attendance?: number;
   codesUsed: number;
-  newUsers: number;
-  totalDiscountCost?: number;
+  newUsers?: number;
   enteredAt: number;
+  report?: { name: string; url?: string; rows: ReportRow[] };
 }
 
 export interface StatusChange {
@@ -162,6 +176,8 @@ export interface Proposal {
   location: string;
   audienceType: string;   // "University students"
   audienceSize: number;
+  /** The confirmed groups, from the fixed five the forecast matches on. */
+  audiences?: string[];
   keyAsk: string;         // "Promo codes for guests"
   /** Codes the organizer's ask implies — a starting point, not the offer. */
   codesNeeded: number;

@@ -4,3 +4,6 @@
  * the rule that keeps one account out of the other's screens.
  */
 export type Role = "organizer" | "staff";
+
+/** Permission level inside the Grab team console. */
+export type StaffRole = "admin" | "super_admin";

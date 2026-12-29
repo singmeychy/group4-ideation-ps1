@@ -118,9 +118,16 @@ export default function OrganizerAuth({
     if (drawnInto.current === slot) return;
     drawnInto.current = slot;
 
-    renderGoogleButton(slot, (credential) => {
-      void acceptGoogleCredential(credential);
-    })
+    renderGoogleButton(
+      slot,
+      (credential) => {
+        void acceptGoogleCredential(credential);
+      },
+      (message) => {
+        setBusy(null);
+        setError(message);
+      },
+    )
       .then(() => setGoogleReady(true))
       .catch(() => {
         // No script, or no network. The password form below still works, so

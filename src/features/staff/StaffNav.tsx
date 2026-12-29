@@ -25,6 +25,11 @@ interface Props {
  * an icon rail on a tablet, and a labelled sidebar on a desktop.
  */
 export default function StaffNav({ section, onChange, counts, account, onSignOut }: Props) {
+  const isSuperAdmin = account.staffRole === "super_admin";
+  const sections = STAFF_SECTIONS.filter(
+    (item) => !item.superAdminOnly || isSuperAdmin,
+  );
+
   return (
     <nav
       aria-label="Dashboard sections"
@@ -43,7 +48,7 @@ export default function StaffNav({ section, onChange, counts, account, onSignOut
         </div>
       </div>
 
-      {STAFF_SECTIONS.map((item) => {
+      {sections.map((item) => {
         const active = item.id === section;
         const count = counts?.[item.id];
         return (
@@ -89,7 +94,9 @@ export default function StaffNav({ section, onChange, counts, account, onSignOut
           <Avatar name={account.name} size={26} tone={ME_TONE} />
           <div className="hidden min-w-0 leading-tight lg:block">
             <p className="truncate text-[12.5px] font-medium text-ink">{account.name}</p>
-            <p className="truncate text-[11px] text-ink-4">{account.role}</p>
+            <p className="truncate text-[11px] text-ink-4">
+              {isSuperAdmin ? "Super Admin" : "Admin"} · {account.role}
+            </p>
           </div>
         </div>
 

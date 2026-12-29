@@ -12,13 +12,21 @@ import StaffApprovals from "@/features/agreements/StaffApprovals";
 import StaffAgreements from "@/features/agreements/StaffAgreements";
 import StaffCalculator from "@/features/scoring/StaffCalculator";
 import StaffMessages from "@/features/messages/StaffMessages";
+import StaffTeam from "@/features/staff/StaffTeam";
 import Icon from "@/shared/ui/Icon";
 import { Badge, Card, Drawer, LoadingCard } from "@/shared/ui/ui";
-import { STAFF } from "@/features/auth/account";
+import type { Account } from "@/features/auth/account";
 import { cn } from "@/shared/ui/cn";
 
-export default function StaffPage({ onSignOut }: { onSignOut: () => void }) {
+export default function StaffPage({
+  account,
+  onSignOut,
+}: {
+  account: Account;
+  onSignOut: () => void;
+}) {
   const { proposals, loadState } = useProposals();
+  const isSuperAdmin = account.staffRole === "super_admin";
   const [section, setSection] = useState<StaffSection>("overview");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
@@ -70,7 +78,7 @@ export default function StaffPage({ onSignOut }: { onSignOut: () => void }) {
   return (
     <div className="flex h-full flex-col sm:flex-row">
       <StaffNav
-        account={STAFF}
+        account={account}
         onSignOut={signOut}
         section={section}
         onChange={(s) => {
@@ -145,6 +153,10 @@ export default function StaffPage({ onSignOut }: { onSignOut: () => void }) {
                     onDraft={setDraft}
                     onOpenProposal={openProposal}
                   />
+                )}
+
+                {section === "team" && isSuperAdmin && (
+                  <StaffTeam currentEmail={account.email} />
                 )}
               </>
             )}

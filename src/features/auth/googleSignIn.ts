@@ -122,11 +122,11 @@ export async function renderGoogleButton(
     button_auto_select: false,
     cancel_on_tap_outside: true,
     itp_support: true,
-    // Keep the explicit popup account chooser instead of Chrome's FedCM
-    // sheet, which can stall when a Chrome profile has multiple Google
-    // accounts or third-party sign-in restrictions.
-    use_fedcm_for_prompt: false,
-    use_fedcm_for_button: false,
+    // Use Chrome's native FedCM account chooser for the button so popup
+    // blockers and ad-blockers cannot block window.open(). Browsers without
+    // FedCM (such as Brave) automatically fall back to the popup flow.
+    use_fedcm_for_prompt: true,
+    use_fedcm_for_button: true,
     // Google otherwise picks the browser's language, which leaves one Khmer
     // button in the middle of an English form. The app is not translated, so
     // the button should not be either.

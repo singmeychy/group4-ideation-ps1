@@ -1,12 +1,7 @@
 import { useState, type FormEvent } from "react";
 import Icon, { type IconName } from "@/shared/ui/Icon";
 import { Button } from "@/shared/ui/ui";
-import {
-  CODE_LENGTH,
-  DEMO_PASSWORD,
-  STAFF,
-  STAFF_DOMAIN,
-} from "@/features/auth/account";
+import { CODE_LENGTH, STAFF_DOMAIN } from "@/features/auth/account";
 import type { Account } from "@/features/auth/account";
 import {
   resendStaffOtp,
@@ -41,10 +36,8 @@ export default function StaffLogin({
   onSignIn: (account: Account) => void;
 }) {
   const [step, setStep] = useState<"credentials" | "otp">("credentials");
-  // The address and password start filled with the seeded reviewer, so a demo
-  // does not stall at the door.
-  const [email, setEmail] = useState(STAFF.email);
-  const [password, setPassword] = useState(DEMO_PASSWORD);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [pendingEmail, setPendingEmail] = useState("");
   const [code, setCode] = useState("");

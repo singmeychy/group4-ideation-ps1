@@ -24,6 +24,15 @@ const FILTERS: { id: RoleFilter; label: string }[] = [
 
 const PAGE_SIZE = 8;
 
+const JOB_TITLES = [
+  "Partnership reviewer",
+  "Partnership manager",
+  "Marketing operations",
+  "Finance & approvals",
+  "Legal & agreements",
+  "Event operations",
+] as const;
+
 function errorMessage(err: unknown): string {
   if (isOffline(err)) return "Cannot reach the server. Is the API running?";
   if (err instanceof ApiError) return err.message;
@@ -667,7 +676,7 @@ function AddUserModal({
 }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState<string>(JOB_TITLES[0]);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -771,18 +780,27 @@ function AddUserModal({
           </label>
 
           <label className="block">
-            <span className="mb-1 flex items-baseline justify-between">
-              <span className="text-[12px] font-medium text-ink-2">
-                Job title
-              </span>
-              <span className="text-[11px] text-ink-4">Optional</span>
+            <span className="mb-1 block text-[12px] font-medium text-ink-2">
+              Job title
             </span>
-            <input
-              value={title}
-              placeholder="Partnership reviewer"
-              onChange={(e) => setTitle(e.target.value)}
-              className={inputClass}
-            />
+            <span className="relative block">
+              <select
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className={cn(inputClass, "appearance-none pr-9")}
+              >
+                {JOB_TITLES.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+              <Icon
+                name="chevron-down"
+                size={15}
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-4"
+              />
+            </span>
           </label>
 
           <label className="block">
@@ -974,12 +992,28 @@ function EditUserModal({
             <span className="mb-1 block text-[12px] font-medium text-ink-2">
               Job title
             </span>
-            <input
-              value={title}
-              placeholder="Partnership reviewer"
-              onChange={(e) => setTitle(e.target.value)}
-              className={inputClass}
-            />
+            <span className="relative block">
+              <select
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className={cn(inputClass, "appearance-none pr-9")}
+              >
+                {!JOB_TITLES.includes(title as (typeof JOB_TITLES)[number]) &&
+                  title && (
+                    <option value={title}>{title}</option>
+                  )}
+                {JOB_TITLES.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+              <Icon
+                name="chevron-down"
+                size={15}
+                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-4"
+              />
+            </span>
           </label>
 
           <label className="block">

@@ -8,12 +8,7 @@ import {
 } from "react";
 import Icon, { type IconName } from "@/shared/ui/Icon";
 import { Button } from "@/shared/ui/ui";
-import {
-  CODE_LENGTH,
-  DEMO_EMAIL,
-  DEMO_ORGANIZER_PASSWORD,
-  type Account,
-} from "@/features/auth/account";
+import { CODE_LENGTH, type Account } from "@/features/auth/account";
 import {
   registerOrganizer,
   resendOrganizerCode,
@@ -56,9 +51,8 @@ export default function OrganizerAuth({
   /** Said after registering, on the sign-in form it hands over to. */
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Sign-in is prefilled with the seeded organizer; registering starts blank.
-  const [email, setEmail] = useState(DEMO_EMAIL);
-  const [password, setPassword] = useState(DEMO_ORGANIZER_PASSWORD);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
@@ -76,8 +70,8 @@ export default function OrganizerAuth({
     setMode(next);
     setError(null);
     setNotice(null);
-    setEmail(next === "register" ? "" : DEMO_EMAIL);
-    setPassword(next === "register" ? "" : DEMO_ORGANIZER_PASSWORD);
+    setEmail("");
+    setPassword("");
   }
 
   /**
